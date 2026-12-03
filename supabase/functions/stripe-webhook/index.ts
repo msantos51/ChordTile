@@ -2,8 +2,9 @@
 // Segredos (Supabase → Edge Functions → Secrets): STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET.
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem em todas as funções.
 // Eventos a ativar na Stripe: checkout.session.completed, customer.subscription.updated,
-// customer.subscription.deleted (e checkout.session.async_payment_succeeded, se houver métodos de
-// pagamento que só confirmam mais tarde, como débito direto).
+// customer.subscription.deleted, charge.refunded, charge.dispute.created e charge.dispute.closed
+// (e checkout.session.async_payment_succeeded, se houver métodos de pagamento que só confirmam mais tarde,
+// como débito direto).
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -43,6 +44,29 @@ async function boughtLifetime(sessionId: string): Promise<boolean> {
 }
 /** O id da conta vem no link de pagamento (client_reference_id): só se aceita um UUID. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * De que conta é a vitalícia paga com este pagamento? (pela sessão de checkout que o criou)
+ * null se o pagamento não for o da vitalícia (uma fatura de subscrição, por exemplo).
+ */
+async function lifetimeOwner(paymentIntent: unknown): Promise<string | null> {
+  if (typeof paymentIntent !== 'string' || !paymentIntent) return null;
+  const list = await stripe('checkout/sessions?limit=1&payment_intent=' + encodeURIComponent(paymentIntent)) as
+    { data?: { id: string; mode?: string; client_reference_id?: string | null }[] };
+  const s = list.data?.[0];
+  if (!s || s.mode !== 'payment' || !s.client_reference_id || !UUID_RE.test(s.client_reference_id)) return null;
+  return (await boughtLifetime(s.id)) ? s.client_reference_id : null;
+}
+/**
+ * Vitalícia reembolsada ou contestada: volta ao plano grátis (o fim da experiência já passou, ou mantém o que
+ * faltar dela). Disputa ganha: a vitalícia volta.
+ */
+async function setLifetime(userId: string, on: boolean) {
+  const q = on
+    ? db.from('entitlements').update({ plan: 'lifetime', premium_until: null, updated_at: new Date().toISOString() }).eq('user_id', userId)
+    : db.from('entitlements').update({ plan: 'trial', premium_until: null, updated_at: new Date().toISOString() }).eq('user_id', userId).eq('plan', 'lifetime');
+  const { error } = await q;
+  if (error) throw error;
+}
 /** A conta já não existe (apagada entre o pagamento e o aviso): repetir o aviso não resolve nada. */
 const isMissingUser = (e: unknown) => (e as { code?: string } | null)?.code === '23503';
 
@@ -107,6 +131,15 @@ Deno.serve(async req => {
       try { sub = await stripe('subscriptions/' + sub.id) as unknown as Sub; }
       catch (e) { if (event.type !== 'customer.subscription.deleted') throw e; }
       await applySubscription(sub);
+    } else if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed') {
+      // Reembolso total ou disputa da vitalícia: o Premium sai. Um reembolso parcial não mexe no plano.
+      // Disputa ganha: a vitalícia volta. (Reembolsos de subscrições: o fim da subscrição já trata do plano.)
+      const revoke = event.type === 'charge.refunded' ? obj.refunded === true : event.type === 'charge.dispute.created';
+      const restore = event.type === 'charge.dispute.closed' && obj.status === 'won';
+      if (revoke || restore) {
+        const owner = await lifetimeOwner(obj.payment_intent);
+        if (owner) { await setLifetime(owner, restore); console.warn('lifetime', restore ? 'restored' : 'revoked', owner, event.type); }
+      }
     }
   } catch (e) {
     console.error(event.type, e);

@@ -53,6 +53,10 @@ async function world(opts = {}) {
       if (m === 'POST') return opts.limit ? json({ statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' }, 400) : json({ Key: 'k', Id: 'i' });
     }
     if (path === '/storage/v1/object/songs' && m === 'DELETE') return json([]);
+    if (path === '/functions/v1/delete-account') {
+      const pw = JSON.parse(rq.postData() || '{}').password; srv.deleteAttempts = (srv.deleteAttempts || []).concat(pw ?? null);
+      return pw === 'right-pass1' ? json({ deleted: true }) : json({ error: 'Wrong password' }, pw ? 403 : 400);
+    }
     if (path.startsWith('/auth/v1/')) return json(session());
     return json({});
   });
@@ -136,6 +140,20 @@ const posts = srv => srv.log.filter(l => l.startsWith('POST /rest/v1/user_data')
     ok(st.length === 1 && st[0].startsWith('PUT'), 'storage calls: ' + st.join(' | '));
     ok(await p.locator('#paywall:not([hidden])').count() === 0, 'paywall shown for a song already saved');
     await b.close();
+  });
+  await test('Deleting the account asks for the password; a wrong one keeps the account', async () => {
+    const { b, p, srv, errors } = await world();
+    await p.goto(BASE + 'account'); await p.waitForSelector('#delForm', { state: 'visible', timeout: 15000 });
+    await p.fill('#delConfirm', 'DELETE');
+    ok(await p.locator('#delBtn').isDisabled(), 'button enabled without the password');
+    await p.fill('#delPw', 'wrong-pass1'); ok(!(await p.locator('#delBtn').isDisabled()), 'button still disabled');
+    await p.click('#delBtn');
+    await p.waitForFunction(() => /Wrong password/.test(document.getElementById('toast').textContent || ''), null, { timeout: 8000 });
+    ok(p.url().includes('/account'), 'left the page after a wrong password');
+    await p.fill('#delPw', 'right-pass1'); await p.click('#delBtn');
+    await p.waitForFunction(() => /account was deleted/.test(document.getElementById('toast').textContent || ''), null, { timeout: 8000 });
+    ok(JSON.stringify(srv.deleteAttempts) === '["wrong-pass1","right-pass1"]', 'sent: ' + JSON.stringify(srv.deleteAttempts));
+    ok(!errors.length, errors.join('|')); await b.close();
   });
   for (const [s, n, note] of results) console.log(s + '  ' + n + (note ? '  — ' + note : ''));
   process.exit(results.some(r => r[0] === 'FAIL') ? 1 : 0);

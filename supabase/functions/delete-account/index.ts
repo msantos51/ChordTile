@@ -1,4 +1,5 @@
-// Apaga a conta de quem faz o pedido (sessão no cabeçalho Authorization): cancela a subscrição
+// Apaga a conta de quem faz o pedido (sessão no cabeçalho Authorization), depois de confirmar a palavra-passe
+// (corpo { password }: uma sessão esquecida aberta noutro computador não chega para apagar tudo). Cancela a subscrição
 // da Stripe (se houver), apaga os ficheiros das músicas e o utilizador. As linhas das tabelas
 // songs e entitlements desaparecem em cascata (on delete cascade).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -18,6 +19,13 @@ Deno.serve(async req => {
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: { user }, error } = await admin.auth.getUser(jwt);
   if (error || !user) return json({ error: 'Not signed in' }, 401);
+  // Confirma a palavra-passe: entra com ela, à parte (a sessão criada desaparece com a conta)
+  let password = '';
+  try { password = String((await req.json() as { password?: unknown })?.password ?? ''); } catch { /* sem corpo */ }
+  if (!password || !user.email) return json({ error: 'Password required' }, 400);
+  const check = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: signedIn, error: pwErr } = await check.auth.signInWithPassword({ email: user.email, password });
+  if (pwErr || signedIn.user?.id !== user.id) return json({ error: 'Wrong password' }, pwErr?.status === 429 ? 429 : 403);
   try {
     // 1) Subscrição ativa na Stripe: cancela já (a vitalícia não tem subscrição)
     const { data: ent } = await admin.from('entitlements').select('stripe_subscription_id').eq('user_id', user.id).maybeSingle();

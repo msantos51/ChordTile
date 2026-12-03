@@ -95,10 +95,22 @@ Deno.serve(async req => {
           catch (e) { console.error('cancel subscription after lifetime', before.stripe_subscription_id, e); }
         }
       } else if (obj.mode === 'subscription' && obj.subscription) {
+        const newSub = obj.subscription as string;
+        const { data: before } = await db.from('entitlements').select('plan,stripe_subscription_id').eq('user_id', userId).maybeSingle();
         // Garante a linha (conta criada antes do período de experiência existir)
         const { error } = await db.from('entitlements').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
         if (error) throw error;
-        await applySubscription(await stripe('subscriptions/' + obj.subscription) as unknown as Sub, userId);
+        await applySubscription(await stripe('subscriptions/' + newSub) as unknown as Sub, userId);
+        // Nunca duas subscrições a cobrar a mesma conta: a anterior (por exemplo uma com pagamento em atraso, ou a
+        // mensal de quem passa à anual por um novo link) é cancelada já. Quem tem a vitalícia não precisa da nova.
+        // (Se cancelar falhar, fica no registo para se tratar à mão; o plano já está certo.)
+        const cancel = before?.plan === 'lifetime' ? newSub
+          : before?.stripe_subscription_id && before.stripe_subscription_id !== newSub ? before.stripe_subscription_id : null;
+        if (cancel) {
+          try { await stripe('subscriptions/' + cancel, 'DELETE'); console.warn('cancelled duplicate subscription', cancel, 'for', userId); }
+          catch (e) { console.error('cancel duplicate subscription', cancel, e); }
+          if (cancel === newSub) console.error('lifetime account bought a subscription: refund it by hand', newSub, userId);
+        }
       }
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
       // Os avisos podem chegar fora de ordem: usa-se sempre o estado atual da subscrição na Stripe, não o do aviso

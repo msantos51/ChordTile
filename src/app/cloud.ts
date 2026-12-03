@@ -103,11 +103,19 @@ export async function signOut(everywhere = false): Promise<void> {
   await c.auth.signOut({ scope: everywhere ? 'global' : 'local' });
 }
 
-/** Apaga a conta e tudo o que está nela (função delete-account no servidor). */
-export async function deleteAccount(): Promise<void> {
+/**
+ * Apaga a conta e tudo o que está nela (função delete-account no servidor). O servidor confirma a palavra-passe
+ * antes de apagar: se estiver errada, o erro tem o código `wrong_password`.
+ */
+export async function deleteAccount(password: string): Promise<void> {
   const c = await sb();
-  const { error } = await c.functions.invoke('delete-account', { method: 'POST' });
-  if (error) throw error;
+  const { error } = await c.functions.invoke('delete-account', { method: 'POST', body: { password } });
+  if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status;
+    if (status === 403) throw Object.assign(new Error('Wrong password'), { code: 'wrong_password' });
+    if (status === 429) throw Object.assign(new Error('Too many attempts'), { status: 429 });
+    throw error;
+  }
   await c.auth.signOut({ scope: 'local' });
 }
 

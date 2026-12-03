@@ -81,11 +81,13 @@ $<HTMLFormElement>('resetForm').addEventListener('submit', async e => {
 });
 $('signOutHere').addEventListener('click', () => void run(null, () => signOut(false), 'Signed out.'));
 $('signOutAll').addEventListener('click', () => void run(null, () => signOut(true), 'Signed out on all devices.'));
-input('delConfirm').addEventListener('input', () => { $<HTMLButtonElement>('delBtn').disabled = input('delConfirm').value.trim() !== 'DELETE'; });
+// Apagar pede "DELETE" e a palavra-passe (uma sessão esquecida aberta noutro computador não chega para apagar tudo)
+const delReady = () => input('delConfirm').value.trim() === 'DELETE' && input('delPw').value.length > 0;
+for (const id of ['delConfirm', 'delPw']) input(id).addEventListener('input', () => { $<HTMLButtonElement>('delBtn').disabled = !delReady(); });
 $<HTMLFormElement>('delForm').addEventListener('submit', async e => {
   e.preventDefault();
-  if (input('delConfirm').value.trim() !== 'DELETE') return;
+  if (!delReady()) return;
   const b = $<HTMLButtonElement>('delBtn'); b.disabled = true; b.textContent = 'Deleting…';
-  try { await deleteAccount(); toast('Your account was deleted.'); setTimeout(() => { location.href = './'; }, 1500); }
+  try { await deleteAccount(input('delPw').value); toast('Your account was deleted.'); setTimeout(() => { location.href = './'; }, 1500); }
   catch (x) { toast(authErrorMessage(x)); b.disabled = false; b.textContent = 'Delete my account'; }
 });

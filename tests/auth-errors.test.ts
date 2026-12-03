@@ -18,6 +18,7 @@ import { authErrorMessage, passwordProblem } from '../src/app/auth-errors';
 describe('erros de conta e palavra-passe', () => {
   it('mensagens certas para cada caso', () => {
     expect(authErrorMessage({ code: 'invalid_credentials' })).toBe('Wrong email or password.');
+    expect(authErrorMessage({ code: 'wrong_password' })).toBe('Wrong password.');
     expect(authErrorMessage({ code: 'email_not_confirmed' })).toMatch(/confirm your email/);
     expect(authErrorMessage({ code: 'user_already_exists' })).toMatch(/Sign in instead/);
     expect(authErrorMessage({ code: 'weak_password' })).toMatch(/8 characters/);

@@ -8,6 +8,7 @@ export function authErrorMessage(e: unknown): string {
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || err.status === 429) {
     return 'Too many attempts or emails in a short time. Please wait a while and try again.';
   }
+  if (code === 'wrong_password') return 'Wrong password.';
   if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return 'Wrong email or password.';
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return 'Please confirm your email first: open the link we sent you.';
   if (code === 'user_already_exists' || /already registered/i.test(msg)) return 'There’s already an account with this email. Sign in instead (or reset your password).';

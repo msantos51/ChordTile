@@ -5,14 +5,18 @@ export type Theme = 'dark' | 'light';
 export const THEME_KEY = 'mapa:theme';
 
 /**
- * Cores da tablatura (alphaTab). Nos dois temas a tab é desenhada em "papel" claro (escura sobre clara),
- * como uma partitura: quem abre o site percebe logo que é um site de tabs.
+ * Cores da tablatura (alphaTab). Tema escuro (Dark Studio): clara sobre o painel escuro, como o resto da página.
+ * Tema claro: em "papel", escura sobre clara, como uma partitura.
  */
+const STUDIO = {
+  staffLineColor: '#4a4a52', barSeparatorColor: '#6e6e78', barNumberColor: '#8a8b92',
+  mainGlyphColor: '#f5f5f6', secondaryGlyphColor: '#bfc0c6', scoreInfoColor: '#f5f5f6',
+};
 const PAPER = {
   staffLineColor: '#a8a399', barSeparatorColor: '#6b6860', barNumberColor: '#5b5850',
   mainGlyphColor: '#17171a', secondaryGlyphColor: '#5b5850', scoreInfoColor: '#17171a',
 };
-export const TAB_COLORS: Record<Theme, Record<string, string>> = { dark: PAPER, light: PAPER };
+export const TAB_COLORS: Record<Theme, Record<string, string>> = { dark: STUDIO, light: PAPER };
 
 export function currentTheme(): Theme {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';

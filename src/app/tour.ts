@@ -31,14 +31,14 @@ export const TOUR_STEPS: TourStep[] = [
     targets: ['#trackPick:not([hidden])', '#tabKind'],
   },
   {
-    title: 'The song chart',
-    text: 'Each square is a bar, coloured by its note (C red, D orange, E yellow…). Tap a bar to jump there (the tab scrolls to it); “Practise” loops the section. Double-click a bar, or use “Add note”, to write your own note under the chord.',
-    targets: ['#chart .section', '#chart', '#vChart'],
+    title: 'Tile by Tile',
+    text: 'The chords live in Tile by Tile: the song split into sections and bars, each square coloured by its note (C red, D orange, E yellow…). Learn it section by section, without the tab.',
+    targets: ['#learnGo', '#learnBtn'],
   },
   {
     title: 'The tab follows along',
     text: 'Click a bar in the tab and choose “Expand” to see it large, with the count (1 & 2 & 3 & 4 &) underneath, or “Loop” to repeat it.',
-    targets: ['.tabpanel', '#vTab'],
+    targets: ['.tabpanel'],
   },
   {
     title: 'The player',

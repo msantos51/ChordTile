@@ -2257,8 +2257,8 @@ function updateLearnCta() {
   const n = st.sections.length;
   // Só se escreve o texto quando muda: trocar o nó de texto (mesmo pelo mesmo texto) conta como uma pintura
   // nova, e este é o maior texto do ecrã ao abrir (atrasava o LCP até a música estar pronta).
-  setText($('learnGoText'), saved?.done ? 'Practise it again' : step > 0 ? 'Continue Section by Section' : 'Learn Section by Section');
-  setText($('learnGoSub'), 'Tile by Tile · ' + (step > 0 || saved?.done ? pct + '% with no tab' : n + (n === 1 ? ' section' : ' sections')));
+  setText($('learnGoText'), saved?.done ? 'Practise it again. No distractions.' : step > 0 ? 'Pick up where you left off.' : 'One part at a time. No distractions.');
+  setText($('learnGoSub'), step > 0 || saved?.done ? 'Tile by tile · ' + pct + '% with no tab' : 'Learn it tile by tile · ' + n + (n === 1 ? ' part' : ' parts'));
 }
 /** Onde se vai no Tile by Tile desta música: o passo guardado, o que já se sabe de cor e a secção que vem a seguir. */
 function learnProgress() {

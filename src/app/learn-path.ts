@@ -29,12 +29,11 @@ export const stepSection = (s: LearnStep) => (s.kind === 'join' ? s.to : s.sec);
 /** O passo final: tocar a música inteira sem a tab. */
 export const isFinal = (steps: LearnStep[], i: number) => steps.length > 0 && i === steps.length - 1;
 
-/** Voltas seguidas (sem espreitar a tab) para o passo ficar "conseguido". A música toda basta uma vez. */
+/** Voltas seguidas (sem espreitar a tab) para o passo ficar "conseguido": 3 em cada passo. A música toda basta uma vez. */
 export function runsGoal(steps: LearnStep[], i: number): number {
   const s = steps[i];
   if (!s) return 0;
-  if (isFinal(steps, i)) return 1;
-  return s.kind === 'join' ? 2 : 3;
+  return isFinal(steps, i) ? 1 : 3;
 }
 
 /** Primeiro passo de uma secção (o "learn"). */
@@ -77,6 +76,7 @@ export function byHeartPct(known: boolean[], barsPerSection: number[]): number {
 /** O passo guardado na conta. Versão 2 = este percurso; sem versão = o antigo (com a tab · quadrados por secção, e a música no fim). */
 export interface SavedLearn {
   v?: number; step: number;
+  /** O passo mais avançado a que já se pode ir (só se avança depois de fazer as voltas do passo anterior). */ max?: number;
   /** Já se chegou ao fim (a música toda de cor). */ done?: boolean;
   /** % da música já sabida de cor (para a lista "My songs", sem ter de abrir a música). */ pct?: number;
 }
@@ -86,6 +86,14 @@ export function savedLearnPct(saved: SavedLearn | null | undefined): number | nu
   if (saved.done) return 100;
   if (typeof saved.pct === 'number') return Math.max(0, Math.min(100, Math.round(saved.pct)));
   return typeof saved.step === 'number' ? 0 : null;
+}
+/** Até que passo se pode ir: o mais avançado já desbloqueado (ou, em registos antigos, o passo guardado). */
+export function unlockedStep(saved: SavedLearn | null | undefined, steps: LearnStep[], sections: number): number {
+  if (!steps.length) return 0;
+  if (saved?.done) return steps.length - 1;
+  const step = restoreStep(saved, steps, sections);
+  const max = typeof saved?.max === 'number' ? Math.round(saved.max) : step;
+  return Math.max(step, Math.min(max, steps.length - 1));
 }
 export function restoreStep(saved: SavedLearn | null | undefined, steps: LearnStep[], sections: number): number {
   if (!saved || typeof saved.step !== 'number' || !steps.length) return 0;

@@ -850,7 +850,10 @@ label.set-item { cursor: pointer; }
 .lp-item { flex: none; }
 .lp-item button { height: 34px; padding: 0 13px; border-radius: var(--r-pill); border: 1px solid var(--line-2); background: transparent; color: var(--ink-soft);
   font: 500 13px var(--f-body); white-space: nowrap; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
-.lp-item button:hover { border-color: var(--hover-line); color: var(--ink); }
+.lp-item button:hover:not(:disabled) { border-color: var(--hover-line); color: var(--ink); }
+/* Secções ainda bloqueadas e o botão de avançar antes das voltas: visíveis, mas apagados */
+.lp-item button:disabled { border-style: dashed; }
+.learn-next:disabled { cursor: not-allowed; filter: none; }
 .lp-item.known button { border-color: transparent; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); font-weight: 700; }
 .lp-item.known button::before { content: "✓ "; }
 .lp-item.now button { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -901,7 +904,7 @@ body.learn-tiles .learn-peek { display: inline-flex; }
 .learn-next { display: inline-flex; align-items: center; gap: 14px; min-height: var(--h-ctl-lg); padding: 8px 14px 8px 18px;
   border-radius: var(--r-item, 12px); border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 .learn-next.ready { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); animation: ln-ready 1.6s ease-in-out infinite; }
-.learn-next:hover { filter: brightness(1.08); }
+.learn-next:hover:not(:disabled) { filter: brightness(1.08); }
 .learn-next .ln-text { display: grid; line-height: 1.2; min-width: 0; }
 .learn-next small { font-size: 11.5px; font-weight: 500; opacity: .85; }
 .learn-next strong { font-size: 14.5px; font-weight: 700; }

@@ -20,7 +20,7 @@ import { openAuthDialog } from './app/auth-ui';
 import { FREE_SONG_LIMIT, GUEST, access, canSaveSong, planLabel, planState, songLimit, type Feature, type PlanState } from './app/plan';
 import { OFFERS, checkoutUrl, paymentsEnabled } from './app/billing';
 import { addLoop, addTime, isMastered, progressText, type SongProgress } from './app/practice';
-import { buildSteps, byHeartPct, firstStepOf, isFinal, knownSections, restoreStep, runsGoal, savedLearnPct, stepRange, stepSection, type LearnStep, type SavedLearn } from './app/learn-path';
+import { buildSteps, byHeartPct, firstStepOf, isFinal, knownSections, restoreStep, runsGoal, savedLearnPct, unlockedStep, stepRange, stepSection, type LearnStep, type SavedLearn } from './app/learn-path';
 import { readLegacyData, readLegacySongs, relativeDay, wipeLegacy, type SongMeta } from './app/library';
 import { TAB_COLORS, applyTheme, currentTheme, savedTheme, type Theme } from './app/theme';
 import { attachAccount, detachAccount, flush, flushOnExit, isHydrated, mergeRemote, store } from './app/user-store';
@@ -1890,6 +1890,8 @@ addEventListener('resize', () => { if (tour.open) placeTour(visibleTarget(TOUR_S
 const LEARN_NAME = 'Tile by Tile';
 const learn = {
   on: false, step: 0, runs: 0, peeked: false, peeking: false, lit: -1,
+  /** O passo mais avançado a que se pode ir: avança-se só depois de fazer as voltas do passo. */
+  reached: 0,
   /** Até quantas voltas se toca antes de parar (o objetivo do passo, ou mais depois de "Repeat"). */
   target: 0,
   /** A contagem antes de uma volta (temporizadores), ou null. */
@@ -1945,7 +1947,9 @@ function setLearnLoop(from: number, to: number) {
 function enterLearn() {
   if (!st.score || !gateOk('learn')) return;
   learn.on = true;
-  learn.step = restoreStep(storage.get<SavedLearn>(learnKey()), learnSteps(), st.sections.length);
+  const saved = storage.get<SavedLearn>(learnKey());
+  learn.step = restoreStep(saved, learnSteps(), st.sections.length);
+  learn.reached = unlockedStep(saved, learnSteps(), st.sections.length);
   closeBarModal(); openLibrary(false); openSettings(false, false); $('barbar').hidden = true;
   history.replaceState(null, '', location.pathname + '?learn' + location.hash);
   showLearnStep(); applyMetronome();
@@ -1967,6 +1971,9 @@ function exitLearn(redraw = true) {
   history.replaceState(null, '', location.pathname + location.hash);
 }
 
+function saveLearn(steps: LearnStep[], i: number) {
+  storage.set(learnKey(), { v: 2, step: i, max: learn.reached, pct: byHeartPct(knownSections(steps, i), secBars()) } satisfies SavedLearn);
+}
 function goLearnStep(i: number) { learn.step = i; showLearnStep(); scrollTo({ top: 0, behavior: 'smooth' }); }
 const learnGoalMet = (steps: LearnStep[]) => learn.runs >= runsGoal(steps, learn.step);
 
@@ -1988,7 +1995,10 @@ function renderLearnPath(steps: LearnStep[], i: number) {
     b.title = sec.name + (known[k] ? ': you can play it with no tab' : k === here ? ': learning now' : ': go to this section');
     b.setAttribute('aria-label', sec.name + (known[k] ? ', no tab' : k === here ? ', learning now' : ''));
     if (k === here) b.setAttribute('aria-current', 'step');
-    b.addEventListener('click', () => { if (k !== here) goLearnStep(firstStepOf(steps, k)); });
+    // Só se salta para secções já desbloqueadas (as voltas de cada passo têm de ser feitas)
+    const locked = firstStepOf(steps, k) > learn.reached;
+    if (locked) { b.disabled = true; b.title = sec.name + ': finish the steps before it first'; }
+    b.addEventListener('click', () => { if (k !== here && !locked) goLearnStep(firstStepOf(steps, k)); });
     li.append(b); track.append(li);
   });
   $('learnPct').textContent = byHeartPct(known, secBars()) + '%';
@@ -2037,10 +2047,13 @@ function renderRuns() {
   cnt.textContent = met ? (learn.runs > goal ? 'Done · ' + learn.runs + ' runs' : 'Done!') : done + ' of ' + goal;
   el.append(pips, cnt);
   el.setAttribute('aria-label', (goal === 1 ? 'Run' : 'Runs') + ': ' + cnt.textContent);
+  // O botão de avançar só fica disponível depois das voltas (ou se o passo seguinte já foi desbloqueado antes)
+  const open = met || learn.step < learn.reached;
   $('learnNext').classList.toggle('ready', met);
+  $<HTMLButtonElement>('learnNext').disabled = !open;
   const left = goal - done;
   $('learnNextKicker').textContent = met ? (isFinal(steps, learn.step) ? 'You did it!' : 'Nailed it · next step')
-    : 'Next, after ' + left + ' more run' + (left === 1 ? '' : 's');
+    : open ? 'Next step' : 'Unlocks after ' + left + ' more run' + (left === 1 ? '' : 's');
   renderLearnSteps(steps, learn.step);
 }
 
@@ -2055,6 +2068,8 @@ function learnLoopDone(): string {
   learn.runs++;
   let msg = '';
   if (before < goal && learn.runs >= goal) {
+    // Voltas feitas: o passo seguinte fica desbloqueado
+    if (!isFinal(steps, i) && learn.reached < i + 1) { learn.reached = i + 1; saveLearn(steps, i); }
     const sec = st.sections[stepSection(step)];
     if (step.kind === 'recall') {
       learn.lit = step.sec;
@@ -2159,7 +2174,8 @@ function showLearnStep() {
   const steps = learnSteps();
   const i = (learn.step = Math.max(0, Math.min(learn.step, steps.length - 1)));
   const step = steps[i], final = isFinal(steps, i), goal = runsGoal(steps, i);
-  storage.set(learnKey(), { v: 2, step: i, pct: byHeartPct(knownSections(steps, i), secBars()) } satisfies SavedLearn);
+  learn.reached = Math.max(learn.reached, i);
+  saveLearn(steps, i);
   learn.runs = 0; learn.target = goal; learn.peeked = false; setPeek(false);
   cancelLearnCount(); hideLearnDone();
   const b = document.body, noTab = step.kind !== 'learn';
@@ -2469,9 +2485,10 @@ function setLearnMore(open: boolean) {
 $('learnMore').addEventListener('click', () => setLearnMore($('learnTools').hidden));
 $('learnBack').addEventListener('click', () => goLearnStep(learn.step - 1));
 $('learnNext').addEventListener('click', () => {
+  if (!learnGoalMet(learnSteps()) && learn.step >= learn.reached) return;
   if (learn.step >= learnSteps().length - 1) {
     toast('You can play “' + ($('songTitle').textContent || 'the song') + '” with no tab. Well done!');
-    storage.set(learnKey(), { v: 2, step: 0, done: true, pct: 100 } satisfies SavedLearn); exitLearn(); return;
+    storage.set(learnKey(), { v: 2, step: 0, max: learnSteps().length - 1, done: true, pct: 100 } satisfies SavedLearn); exitLearn(); return;
   }
   goLearnStep(learn.step + 1);
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildSteps, byHeartPct, connectedTo, firstStepOf, isFinal, knownSections, restoreStep, runsGoal, savedLearnPct, stepRange,
+  buildSteps, byHeartPct, connectedTo, firstStepOf, isFinal, knownSections, restoreStep, runsGoal, unlockedStep, savedLearnPct, stepRange,
 } from '../src/app/learn-path';
 
 describe('Tile by Tile: percurso', () => {
@@ -22,12 +22,22 @@ describe('Tile by Tile: percurso', () => {
     expect(runsGoal(s, 1)).toBe(1);
   });
 
-  it('voltas pedidas: 3 por secção, 2 ao juntar, 1 na música toda', () => {
+  it('voltas pedidas: 3 em cada passo (também ao juntar), 1 na música toda', () => {
     const s = buildSteps(3);
     expect(runsGoal(s, 0)).toBe(3);
     expect(runsGoal(s, 1)).toBe(3);
-    expect(runsGoal(s, 4)).toBe(2);
+    expect(runsGoal(s, 4)).toBe(3);
     expect(runsGoal(s, 7)).toBe(1);
+  });
+
+  it('passo desbloqueado: o máximo guardado, nunca antes do passo atual; tudo quando a música está feita', () => {
+    const s = buildSteps(3);
+    expect(unlockedStep(null, s, 3)).toBe(0);
+    expect(unlockedStep({ v: 2, step: 2 }, s, 3)).toBe(2);
+    expect(unlockedStep({ v: 2, step: 1, max: 4 }, s, 3)).toBe(4);
+    expect(unlockedStep({ v: 2, step: 3, max: 1 }, s, 3)).toBe(3);
+    expect(unlockedStep({ v: 2, step: 0, max: 99 }, s, 3)).toBe(s.length - 1);
+    expect(unlockedStep({ v: 2, step: 0, done: true }, s, 3)).toBe(s.length - 1);
   });
 
   it('secções de cor e ligadas', () => {

@@ -844,6 +844,19 @@ function initApi() {
     },
   });
   st.api = a;
+  // Pausar a meio da contagem deixa o alphaTab preso nela: ao voltar a tocar, a música já não anda.
+  // Por isso, durante a contagem, pausar é parar e voltar ao ponto de onde se carregou em play.
+  {
+    let playFrom = -1, playAt = 0;
+    const play = a.play.bind(a), pause = a.pause.bind(a);
+    const countingIn = () => injector?.active ? injector.countingIn || (a.countInVolume > 0 && performance.now() - playAt < 300) : metro.countInLeft > 0;
+    a.play = () => { if (a.playerState !== PLAYING) { playFrom = a.tickPosition; playAt = performance.now(); } return play(); };
+    a.pause = () => {
+      if (a.playerState === PLAYING && countingIn()) { stopAt = playFrom; a.stop(); if (playFrom >= 0) a.tickPosition = playFrom; return; }
+      pause();
+    };
+    a.playPause = () => { if (a.playerState === PLAYING) a.pause(); else a.play(); };
+  }
   // Todos os textos da tablatura (títulos, marcações, andamento, números) em Roboto, como o resto do site
   const fonts = a.settings.display.resources.elementFonts;
   for (const [el, f] of fonts) fonts.set(el, new at.model.Font('Roboto', f.size, f.style, f.weight));
@@ -962,9 +975,13 @@ function initApi() {
   a.error.on(e => { $('status').textContent = 'Player error: ' + (e?.message ?? e); });
 }
 /** Depois de parar: o esquema mostra onde o leitor ficou (início do trecho em loop, ou nada = início da música). */
+/** Parou durante a contagem: o leitor volta ao ponto de onde se carregou em play (e não ao início). */
+let stopAt = -1;
 function showStopped() {
   delay.clear(); practice.lastTick = -1;
-  const i = ownRange ? barAtTick(ownRange.startTick)?.i ?? -1 : -1;
+  const tick = stopAt >= 0 ? stopAt : ownRange?.startTick ?? -1;
+  stopAt = -1;
+  const i = tick >= 0 ? barAtTick(tick)?.i ?? -1 : -1;
   st.playingBar = i; markPlaying(i, false); updateNow(i, 0);
   if (i >= 0) scrollTabToBar(i);
 }
@@ -1045,7 +1062,7 @@ function applyMetronome() {
   st.api.metronomeVolume = 0;
   // A contagem inicial só acontece com volume > 0: fica quase muda e tocamos nós.
   // No Tile by Tile a contagem é a do próprio passo (no meio do ecrã, antes de cada volta), por isso desliga-se aqui.
-  st.api.countInVolume = countOn && !learn.on ? 0.0001 : 0;
+  st.api.countInVolume = (countOn && !learn.on) || learn.audioCount ? 0.0001 : 0;
 }
 const curNumerator = () => {
   const i = Math.max(0, st.playingBar);
@@ -1088,7 +1105,9 @@ function setupInjector(a: AlphaTab.AlphaTabApi) {
     countInVolume: () => a.countInVolume,
     sound: () => metro.sound,
     metroOn: () => $('metroBtn').getAttribute('aria-pressed') === 'true',
-    countInOn: () => !learn.on && $('countBtn').getAttribute('aria-pressed') === 'true',
+    countInOn: () => learn.audioCount || (!learn.on && $('countBtn').getAttribute('aria-pressed') === 'true'),
+    tick: () => a.tickPosition,
+    countInHeard: beats => { if (learn.audioCount && learn.counting) showLearnCount(beats); },
     samples: (sound, rate) => clicker.samples(sound, rate),
     resync: () => { a.tickPosition = a.tickPosition; },
   });
@@ -1912,6 +1931,8 @@ const learn = {
   target: 0,
   /** A contagem antes de uma volta (temporizadores), ou null. */
   counting: null as number[] | null,
+  /** A contagem está a tocar no próprio áudio do leitor (a música entra logo a seguir, no tempo certo). */
+  audioCount: false,
 };
 const learnKey = () => 'mapa:learn:' + st.fileKey;
 const learnSteps = () => buildSteps(st.sections.length);
@@ -2103,6 +2124,11 @@ function learnLoopDone(): string {
 /**
  * Contagem antes de cada volta: um compasso de tempos, ao andamento (e à velocidade) do início do trecho,
  * em números grandes no meio do ecrã e com o som do metrónomo. Depois toca o trecho desde onde está.
+ *
+ * A contagem toca dentro do próprio áudio do leitor (a contagem do alphaTab, com o som misturado na amostra
+ * certa, ver app/metro-inject.ts): a música entra logo a seguir, exatamente no tempo 1. Os números aparecem
+ * quando cada batida se ouve. Sem isso (o misturador não se instalou), usa-se o método antigo: cliques
+ * agendados à parte e a música lançada no fim da contagem (pode entrar uns milissegundos atrasada).
  */
 function learnCountIn() {
   const steps = learnSteps(), step = steps[learn.step];
@@ -2118,23 +2144,30 @@ function learnCountIn() {
   const pos = api().tickPosition;
   if (pos <= startTick || pos >= endTick - 1) api().tickPosition = startTick;
   const src = gridSource();
-  const { bpm, numerator, denominator } = src ? stateAt(src.events, startTick) : { bpm: score().tempo || 120, numerator: 4, denominator: 4 };
+  const { bpm, numerator, denominator } = src ? stateAt(src.events, api().tickPosition) : { bpm: score().tempo || 120, numerator: 4, denominator: 4 };
   const beats = Math.max(1, Math.min(12, numerator));
   const beatSec = (60 / Math.max(20, bpm)) * (4 / denominator) / (api().playbackSpeed || 1);
-  const sound: MetroSound = metro.sound;
-  clicker.ensure();
-  const lead = 0.12, t0 = clicker.now() + lead;
   const goal = runsGoal(steps, learn.step), run = learn.runs + 1;
   $('loCountLab').textContent = goal === 1 ? 'Get ready' : run <= goal ? 'Run ' + run + ' of ' + goal : 'Run ' + run;
   $('loNum').textContent = '';
   $('learnOverlay').hidden = false; $('loCount').hidden = false;
+  clicker.ensure();
+  if (injector?.active) {
+    learn.audioCount = true; applyMetronome();
+    practice.lastTick = -1;
+    // Se o som não arrancar (sem áudio), a contagem não fica presa no ecrã
+    learn.counting = [window.setTimeout(endLearnCount, (beats * beatSec + 2) * 1000)];
+    // Depois do fim de uma volta, o leitor ainda está a parar: o play vai na volta seguinte do ciclo
+    learn.counting.push(window.setTimeout(() => { if (learn.audioCount) api().play(); }, 0));
+    syncLearnPlay();
+    return;
+  }
+  const sound: MetroSound = metro.sound;
+  const lead = 0.12, t0 = clicker.now() + lead;
   const timers: number[] = [];
   for (let b = 0; b < beats; b++) {
     clicker.tick(sound, b, t0 + b * beatSec, beatSec);
-    timers.push(window.setTimeout(() => {
-      const n = $('loNum'); n.textContent = String(b + 1);
-      n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop');
-    }, (lead + b * beatSec) * 1000));
+    timers.push(window.setTimeout(() => showLearnBeat(b), (lead + b * beatSec) * 1000));
   }
   timers.push(window.setTimeout(() => {
     learn.counting = null; $('loCount').hidden = true; $('learnOverlay').hidden = true;
@@ -2144,9 +2177,31 @@ function learnCountIn() {
   learn.counting = timers;
   syncLearnPlay();
 }
+function showLearnBeat(b: number) {
+  const n = $('loNum'); n.textContent = String(b + 1);
+  n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop');
+}
+/** A contagem no áudio do leitor já se ouve: cada número aparece com a sua batida; no tempo 1 da música, sai do ecrã. */
+function showLearnCount(beats: { at: number; count: number }[]) {
+  if (!beats.length || !learn.counting) return;
+  const now = performance.now(), last = beats[beats.length - 1], beatMs = beats.length > 1 ? last.at - beats[beats.length - 2].at : 600;
+  learn.counting.forEach(t => clearTimeout(t));
+  learn.counting = beats.map(b => window.setTimeout(() => showLearnBeat(b.count), Math.max(0, b.at - now)));
+  learn.counting.push(window.setTimeout(endLearnCount, Math.max(0, last.at + beatMs - now)));
+}
+/** Fim da contagem no áudio do leitor: a música está a entrar. */
+function endLearnCount() {
+  if (!learn.audioCount) return;
+  learn.counting?.forEach(t => clearTimeout(t));
+  learn.counting = null; learn.audioCount = false; applyMetronome();
+  $('loCount').hidden = true; if ($('loDone').hidden) $('learnOverlay').hidden = true;
+  syncLearnPlay();
+}
 function cancelLearnCount() {
   if (!learn.counting) return;
   learn.counting.forEach(t => clearTimeout(t)); learn.counting = null;
+  // A contagem já estava a tocar no leitor: pára-o (a música ainda não começou, fica no início do trecho)
+  if (learn.audioCount) { learn.audioCount = false; applyMetronome(); if (api().playerState === PLAYING) api().pause(); }
   $('loCount').hidden = true; if ($('loDone').hidden) $('learnOverlay').hidden = true;
   syncLearnPlay();
 }

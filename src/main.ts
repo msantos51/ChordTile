@@ -943,6 +943,22 @@ function initApi() {
       if (fitRows() || layoutChanged) a.render();
     }, 150);
   });
+  // Quando só a largura da tab muda (ao entrar e sair do Tile by Tile, ao abrir painéis), o alphaTab tenta um
+  // redesenho rápido que reaproveita as linhas antigas. Esse atalho falha com um trecho da música (startBar > 1)
+  // e as nossas quebras de linha ("Cannot read properties of undefined (reading 'lastMasterBarIndex')").
+  // Por isso o evento dele não chega à tab (é travado aqui, na fase de captura) e fazemos um desenho completo.
+  let drawnWidth = $('tab').offsetWidth, widthTimer = 0;
+  $('tabScroll').addEventListener('resize', e => {
+    if (e.target !== $('tab')) return;
+    e.stopPropagation();
+    clearTimeout(widthTimer);
+    widthTimer = window.setTimeout(() => {
+      const w = $('tab').offsetWidth;
+      if (!w || w === drawnWidth || !st.score) return;
+      drawnWidth = w;
+      fitRows(); a.render();
+    }, 120);
+  }, true);
   a.error.on(e => { $('status').textContent = 'Player error: ' + (e?.message ?? e); });
 }
 /** Depois de parar: o esquema mostra onde o leitor ficou (início do trecho em loop, ou nada = início da música). */

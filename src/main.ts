@@ -2400,6 +2400,7 @@ function offerLearn() {
   segs.setAttribute('aria-label', done_n + ' of ' + n + ' parts by heart: ' + st.sections.map((s, k) => s.name + (known[k] ? ' (by heart)' : '')).join(', '));
   $('mpNextRow').hidden = !nextName;
   $('mpNext').textContent = nextName;
+  $('mpLearn').classList.toggle('fresh', !midway && !done);
   $('mpGo').textContent = done ? 'Practise again' : (midway ? 'Continue' : 'Start') + (nextName ? ' · ' + nextName : '');
   // Sem acesso: diz logo o que é preciso (o botão leva à criação de conta ou ao Premium)
   const a = access(plan, 'learn'), badge = $('mpBadge');

@@ -43,6 +43,28 @@ export interface InjectorDeps {
   samples(sound: MetroSound, sampleRate: number): Promise<MetroSamples>;
   /** Pede ao leitor uma procura para o ponto atual (recomeça o fluxo com a posição conhecida). */
   resync(): void;
+  /** Onde o leitor está agora (ticks): a contagem usa o andamento e o compasso deste ponto. */
+  tick?(): number;
+  /**
+   * A contagem começou a sair nos altifalantes: o instante (relógio de `performance.now()`, em ms) em que se
+   * ouve cada batida. Serve para mostrar os números no ecrã ao mesmo tempo que o som.
+   */
+  countInHeard?(beats: { at: number; count: number }[]): void;
+}
+
+/**
+ * Onde pôr as batidas da contagem para a música entrar no tempo certo.
+ *
+ * O alphaTab entrega o áudio em blocos (`block` amostras) e só passa da contagem para a música no início do
+ * bloco seguinte ao fim da contagem: a música entra em `ceil(n / block) * block`, e não em `n` (as amostras
+ * de um compasso de contagem). Com as batidas em 0, 1, 2, 3 tempos, a música chegava atrasada até um bloco
+ * inteiro (93 ms a 44,1 kHz). Por isso as batidas atrasam-se a mesma folga: a última fica a um tempo exato
+ * da música. Devolve a folga, em amostras.
+ */
+export function countInShift(countInFrames: number, block: number): number {
+  if (block <= 0 || countInFrames <= 0) return 0;
+  const n = Math.round(countInFrames);
+  return (block - (n % block)) % block;
 }
 
 type Kind = 'main' | 'countin' | 'unknown';
@@ -70,6 +92,13 @@ export function findOutput(player: unknown): OutputLike | null {
   return null;
 }
 
+/** O processador de áudio da saída do leitor (o alphaTab cria um novo a cada play). */
+function findNode(out: OutputLike): ScriptProcessorNode | null {
+  if (typeof ScriptProcessorNode === 'undefined') return null;
+  for (const v of Object.values(out as unknown as Record<string, unknown>)) if (v instanceof ScriptProcessorNode) return v;
+  return null;
+}
+
 export class MetroInjector {
   private seg: Segment = { kind: 'unknown', frames: 0, beats: [], startTime: 0, speed: 1, next: 0 };
   private playing: Playing[] = [];
@@ -82,6 +111,10 @@ export class MetroInjector {
   private out: OutputLike | null = null;
   /** Verdadeiro depois de instalado: o resto da aplicação deixa de agendar os sons por avisos. */
   active = false;
+  /** A contagem acabou de começar: à espera do primeiro bloco para acertar a folga e saber quando se ouve. */
+  private countStart = false;
+  /** A tocar a contagem (ainda não a música). */
+  get countingIn(): boolean { return this.seg.kind === 'countin'; }
 
   constructor(private deps: InjectorDeps) {}
 
@@ -142,8 +175,9 @@ export class MetroInjector {
     this.playing = [];
     if (this.deps.countInVolume() > 0) {
       const source = this.deps.source();
-      const beats = source ? countInGrid(source.events, source.division, this.lastTick) : [];
+      const beats = source ? countInGrid(source.events, source.division, this.deps.tick?.() ?? this.lastTick) : [];
       this.seg = { kind: beats.length ? 'countin' : 'unknown', frames: 0, beats, startTime: 0, speed: this.deps.speed(), next: 0 };
+      this.countStart = beats.length > 0;
     } else if (resumed) {
       this.seg = { kind: 'unknown', frames: 0, beats: [], startTime: 0, speed: 1, next: 0 };
     }
@@ -152,6 +186,7 @@ export class MetroInjector {
   /** Soma ao bloco os sons que lhe caem dentro (e o resto dos que vêm de blocos anteriores). */
   private mix(f: Float32Array) {
     const seg = this.seg, frames = f.length >> 1;
+    if (this.countStart && seg.kind === 'countin' && seg.frames === 0 && frames > 0) this.alignCountIn(seg, frames);
     // 1. o que sobra dos sons que começaram em blocos anteriores
     const rest: Playing[] = [];
     for (const p of this.playing) {
@@ -175,6 +210,42 @@ export class MetroInjector {
       }
     }
     seg.frames += frames;
+  }
+
+  /**
+   * Primeiro bloco da contagem: atrasa as batidas a folga certa (ver countInShift) e avisa quando cada uma
+   * se vai ouvir (para os números no ecrã).
+   */
+  private alignCountIn(seg: Segment, block: number) {
+    this.countStart = false;
+    // A música entra no início de um bloco do sintetizador e de uma chamada do processador de áudio
+    // (potências de 2: o maior é múltiplo do outro).
+    const node = this.out ? findNode(this.out) : null;
+    block = Math.max(block, node?.bufferSize ?? 0);
+    const last = seg.beats[seg.beats.length - 1];
+    const frames = (last.time + last.ms) / 1e3 / seg.speed * this.rate;   // um compasso de contagem
+    const shiftMs = countInShift(frames, block) / this.rate * 1e3 * seg.speed;
+    seg.beats = seg.beats.map(b => ({ ...b, time: b.time + shiftMs }));
+    const heard = this.deps.countInHeard;
+    if (!heard) return;
+    const at = (start: number) => seg.beats.map(b => ({ at: start + b.time / seg.speed, count: b.count }));
+    // Este é o primeiro bloco da contagem: sai na próxima chamada do processador de áudio do leitor que tiver som.
+    if (!node) { heard(at(performance.now() + block / this.rate * 1e3)); return; }
+    const once = (e: AudioProcessingEvent) => {
+      const ch = e.outputBuffer.getChannelData(0);
+      let sound = false;
+      for (let i = 0; i < ch.length && !sound; i += 8) if (Math.abs(ch[i]) > 1e-4) sound = true;
+      if (!sound) return;                                    // ainda o silêncio de antes da contagem
+      node.removeEventListener('audioprocess', once);
+      const ctx = node.context as AudioContext;
+      const ts = typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : null;
+      const start = ts?.performanceTime != null && ts.contextTime != null
+        ? ts.performanceTime + (e.playbackTime - ts.contextTime) * 1e3
+        : performance.now() + (e.playbackTime - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0)) * 1e3;
+      heard(at(start));
+    };
+    node.addEventListener('audioprocess', once);
+    setTimeout(() => node.removeEventListener('audioprocess', once), 3000);
   }
 
   private start(f: Float32Array, data: Float32Array, gain: number, offset: number) {

@@ -93,6 +93,21 @@ Para cada compasso soma a duração de cada nota desse instrumento por classe de
 mais grave de cada tempo e ao início do compasso, e compara com modelos de acorde maior, menor e power chord.
 Se o ficheiro tiver acordes escritos nesse instrumento, usa esses.
 
+### Layout do leitor ("dashboard")
+
+- **Barra lateral** (computador, ≥ 1101 px): marca, "Now playing", "My songs" (com o número de músicas), "Open tab file",
+  "Learning mode", "Song structure", "How it works", cartão Premium (escondido para quem já o tem), Settings e conta.
+  São atalhos para os botões do topo, que no computador ficam escondidos; em ecrãs menores a barra sai e o topo fica como antes.
+- **Topo**: pesquisa nas músicas da conta (filtra "My songs"), "Open tab file", ajuda, tema e Premium.
+- **Cabeçalho da música**: título, tipo de tab, artista, chips (compassos, bpm, compasso, afinação, capotraste) e o
+  cartão de progresso (% da música dominada, pesada pelos compassos de cada secção).
+- **Tab**: cabeçalho com Learning mode, instrumento, PDF e **modo foco** (só a tab; Esc ou "Exit focus" sai), e os
+  **separadores das secções** (tocar num leva para lá; o da secção a tocar fica realçado).
+- **Painel de prática** (à direita no computador, por baixo no tablet, escondido no telemóvel, onde a barra do leitor já tem tudo):
+  velocidade (número, bpm de agora e original, régua de 25 a 125 % de 5 em 5 e 50/65/75/85/100 %), loop de uma secção
+  (interruptor + menu), metrónomo, contagem, play along e solo (os mesmos botões da barra do leitor), estrutura da música
+  (secções com a % dominada) e dados da pista (instrumento, afinação, capotraste, duração).
+
 ### Learning mode (aprender secção a secção)
 
 Modo opcional do próprio leitor da tab (deixou de haver uma página/percurso à parte, o antigo Tile by Tile). Liga-se no

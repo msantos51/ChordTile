@@ -1,6 +1,6 @@
 // Conta (Supabase): sessão, "My songs" e os dados de cada pessoa.
 // Tudo fica na conta: as músicas (ficheiro no Storage + linha em `songs`) e os dados (tabela `user_data`:
-// notas, secções, progresso, Tile by Tile, preferências). O browser só guarda a sessão de login.
+// notas, secções, progresso, preferências). O browser só guarda a sessão de login.
 // Só fica ativo se o site for compilado com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
 
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -223,7 +223,7 @@ export async function touchAccountSong(id: string): Promise<void> {
   await c.from('songs').update({ opened_at: iso(Date.now()) }).eq('user_id', u).eq('id', id);
 }
 
-/** Apaga a música da conta: a linha, o ficheiro e os dados dela (notas, progresso, Tile by Tile). */
+/** Apaga a música da conta: a linha, o ficheiro e os dados dela (notas, progresso; e os do antigo Tile by Tile). */
 export async function deleteAccountSong(id: string): Promise<void> {
   const c = await sb(); const u = await uid(c);
   const { error } = await c.from('songs').delete().eq('user_id', u).eq('id', id);

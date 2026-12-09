@@ -14,12 +14,12 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0b0d">
 <title>Guitar Pro tab player online: open GP, GP5, GPX files · ChordTile</title>
-<meta name="description" content="Open and play Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs in your browser: synced tab for guitar and bass, chords coloured by note, loops and 25–125% speed. Then learn the song without the tab, section by section. Free to try.">
+<meta name="description" content="Open and play Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs in your browser: synced tab for guitar and bass, chords coloured by note, loops and 25–125% speed. Then learn it one section at a time in learning mode. Free to try.">
 <link rel="canonical" href="https://www.chordtile.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ChordTile">
 <meta property="og:title" content="Guitar Pro tab player online: open GP, GP5, GPX files · ChordTile">
-<meta property="og:description" content="Open and play Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs in your browser: synced tab for guitar and bass, chords coloured by note, loops and 25–125% speed. Then learn the song without the tab, section by section. Free to try.">
+<meta property="og:description" content="Open and play Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs in your browser: synced tab for guitar and bass, chords coloured by note, loops and 25–125% speed. Then learn it one section at a time in learning mode. Free to try.">
 <meta property="og:url" content="https://www.chordtile.com/">
 <meta property="og:image" content="https://www.chordtile.com/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -56,7 +56,7 @@
    "applicationCategory": "MusicApplication",
    "operatingSystem": "Any (web browser)",
    "browserRequirements": "Requires JavaScript and a modern browser",
-   "description": "Open Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs online and learn songs until you can play them with no tab: chords coloured by note, synced tablature, section loops, adjustable speed and a bar-by-bar count, for guitar and bass.",
+   "description": "Open Guitar Pro (.gp, .gp5, .gpx) and MusicXML tabs online and learn songs one section at a time: chords coloured by note, synced tablature, section loops, adjustable speed and a bar-by-bar count, for guitar and bass.",
    "image": "https://www.chordtile.com/og-image.png",
    "featureList": [
     "Opens Guitar Pro 3 to 8 and MusicXML files",
@@ -66,7 +66,7 @@
     "Section and bar loops",
     "Speed from 25% to 125%",
     "Metronome and count-in",
-    "Tile by Tile method to learn songs without memorising the tab",
+    "Learning mode: learn the song one section at a time, on loop and slowed down",
     "PDF export of the chord chart"
    ],
    "publisher": {
@@ -184,97 +184,45 @@
         <span class="sr">Instrument</span>
         <select id="trackQuick"></select>
       </label>
-      <!-- Tile by Tile: o botão principal da página, e um "?" que explica os 3 passos -->
-      <div class="learn-go-wrap">
-        <button class="learn-go" id="learnGo" data-gate="learn" type="button">
-          <span class="lg-ring" aria-hidden="true"><b></b></span>
-          <span class="lg-text"><span class="lg-badge" id="learnGoSub">Focus mode</span><strong id="learnGoText">One part at a time. No distractions.</strong></span>
-          <svg class="i lg-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </button>
-        <button class="btn icon lg-help" id="learnGoHelp" type="button" aria-label="How Tile by Tile works" aria-expanded="false" aria-controls="learnGoPop">?</button>
-        <div class="lg-pop" id="learnGoPop" role="dialog" aria-labelledby="lgPopTitle" hidden>
-          <p class="lg-kicker">Tile by Tile</p>
-          <p class="lg-title" id="lgPopTitle">Stop reading, start knowing the song. Each section, three steps:</p>
-          <ol class="lg-steps">
-            <li><b>1</b><span><strong>With the tab</strong> · play along, as slow as you need</span></li>
-            <li><b>2</b><span><strong>Without it</strong> · only the coloured tiles stay</span></li>
-            <li><b>3</b><span><strong>Join it</strong> · play it after the parts you already know</span></li>
-          </ol>
-          <p class="lg-end">At the end you play the whole song once, with no tab.</p>
-        </div>
-      </div>
     </section>
-    <section class="learn-panel" id="learnPanel" hidden aria-labelledby="learnTitle">
-      <!-- Em cima: as secções da música (✓ já sem tab · ● a de agora), quanto já se toca sem a tab e sair -->
-      <div class="learn-head">
-        <span class="learn-kicker" id="learnName">Tile by Tile</span>
-        <ol class="learn-path" id="learnTrack" aria-label="Sections of the song"></ol>
-        <div class="learn-head-end">
-          <div class="learn-pct" title="How much of the song you can already play without the tab"><strong id="learnPct">0%</strong><span>no tab</span></div>
-          <button class="ibtn learn-how" id="learnHow" type="button" aria-label="How Tile by Tile works" title="How it works">?</button>
-          <button class="btn sm" id="learnExit" type="button">Exit</button>
-        </div>
-      </div>
-      <!-- Os passos da secção de agora: com a tab · sem a tab · juntar às anteriores -->
-      <ol class="learn-steps" id="learnSteps" aria-label="Steps for this section"></ol>
-      <!-- O que fazer agora, numa frase, e as voltas que faltam -->
-      <div class="learn-stage">
-        <div class="learn-what">
-          <h2 id="learnTitle">Intro</h2>
-          <p class="learn-text" id="learnText"></p>
-        </div>
-        <p class="learn-runs" id="learnRuns" aria-live="polite"></p>
-      </div>
-      <!-- Os comandos do leitor ficam aqui enquanto se aprende (a barra de baixo esconde-se).
-           No telemóvel ficam fixos em baixo, sempre à mão, para a tab e os quadrados caberem no ecrã. -->
-      <div class="learn-dock" id="learnDock">
-        <div class="learn-controls" role="group" aria-label="Player controls">
-          <button class="btn primary learn-play" id="learnPlay" type="button"><svg class="i f" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span></button>
-          <button class="btn learn-peek" id="learnPeek" type="button" aria-pressed="false" title="Tap to show the tab, tap again to hide it (that run won’t count)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Peek</span></button>
-          <label class="speed" for="learnSpeed" data-gate="tools" title="Speed">
-            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>
-            <select id="learnSpeed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="125">125%</option></select>
-          </label>
-          <button class="btn learn-more" id="learnMore" type="button" aria-expanded="false" aria-controls="learnTools"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span>More options</span></button>
-        </div>
-        <div class="learn-nav">
-          <button class="btn learn-back" id="learnBack" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Back</span></button>
-          <button class="learn-next" id="learnNext" type="button">
-            <span class="ln-text"><small id="learnNextKicker">Next step</small><strong id="learnNextLabel">Next</strong></span>
-            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </button>
-        </div>
-      </div>
-      <!-- Opções do leitor (metrónomo, contagem, tocar por cima, solo), escondidas até se pedirem -->
-      <div class="learn-tools" id="learnTools" role="group" aria-label="More options" hidden>
-        <button class="tbtn" type="button" data-for="metroBtn" data-gate="tools" aria-pressed="false" title="Metronome"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l3.5 18h-13z"/><path d="M12 16l6-8"/></svg><span>Metronome</span></button>
-        <button class="tbtn" type="button" data-for="muteBtn" data-gate="playalong" aria-pressed="false" title="Mute my instrument and play along"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg><span>Play along</span></button>
-        <button class="tbtn" type="button" data-for="soloBtn" data-gate="solo" aria-pressed="false" title="Only my instrument: mutes the rest of the band"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Solo</span></button>
-        <span class="learn-status" id="learnStatus" aria-live="polite"></span>
-      </div>
-    </section>
-    <!-- Destaque do método Tile by Tile (escondido enquanto se aprende) -->
-    <aside class="learn-cta" id="learnCta" aria-labelledby="learnCtaTitle">
-      <span class="lc-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5l2.2 2.2L21 15"/></svg></span>
-      <div class="lc-text">
-        <h2 id="learnCtaTitle">Tile by Tile</h2>
-        <p id="learnCtaText">Learn it without the tab, section by section</p>
-      </div>
-      <div class="lc-track" id="learnCtaTrack" role="img" aria-label="Sections you can play with no tab"></div>
-      <span class="lc-pct" id="learnCtaPct"><strong>0%</strong> no tab</span>
-      <button class="btn primary lc-btn" id="learnCtaBtn" data-gate="learn" type="button"><span id="learnCtaBtnText">Start</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-      <button class="ibtn lc-fold" id="learnCtaFold" type="button" aria-expanded="true" aria-controls="learnCtaTrack" aria-label="Collapse Tile by Tile" title="Collapse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-    </aside>
     <div class="cols">
       <section class="tabcol" aria-label="Tab">
         <div class="tabpanel">
           <div class="panel-head">
             <h2>Tab · <span id="tabTrackName"></span></h2>
             <span class="now-chip" id="nowChip"></span>
+            <div class="actions">
+              <!-- Learning mode: opcional, desligado por omissão (aprende-se a música secção a secção, nesta tab) -->
+              <button class="lm-toggle" id="lmToggle" type="button" role="switch" aria-checked="false" data-gate="learn" title="Learn the song one section at a time"><span class="lm-switch" aria-hidden="true"></span><span>Learning mode</span></button>
+              <button class="btn sm" id="pdfBtn" data-gate="pdf" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15l3 3 3-3"/></svg>Export PDF</button>
+            </div>
           </div>
+          <!-- Learning mode: o passo (secção) de agora, a dica, o loop, a velocidade e os botões do percurso -->
+          <section class="lm-panel" id="lmPanel" hidden aria-label="Learning mode">
+            <div class="lm-top">
+              <span class="lm-step" id="lmStep">Step 1</span>
+              <h3 class="lm-name" id="lmName"></h3>
+              <span class="lm-bars" id="lmBars"></span>
+              <span class="lm-pct" id="lmPct" title="3 loops at 100% (or “Mark as mastered”) and the section is mastered">0% mastered</span>
+            </div>
+            <p class="lm-tip" id="lmTip"></p>
+            <div class="lm-meta">
+              <button class="lm-chip lm-loop" id="lmLoop" type="button"><span class="lm-led" aria-hidden="true"></span><span id="lmLoopLabel">Looping</span></button>
+              <span class="lm-chip lm-focus">Only this section is in focus: the rest of the tab is dimmed</span>
+              <span class="lm-ramp" id="lmRamp" role="group" aria-label="Speed"><span class="lm-ramp-label">Speed</span></span>
+            </div>
+            <div class="lm-actions">
+              <button class="btn" id="lmPrev" type="button">← Previous step</button>
+              <button class="btn" id="lmNext" type="button">Next step →</button>
+              <span class="lm-gap"></span>
+              <button class="btn primary" id="lmMaster" type="button">Mark as mastered ✓</button>
+              <button class="btn" id="lmExit" type="button">Exit learning mode</button>
+            </div>
+          </section>
           <div class="tabwrap">
             <div id="tabScroll" tabindex="0" role="region" aria-label="Tablature">
               <div id="tab"></div>
+              <div class="lm-veil" id="lmVeil" aria-hidden="true"></div>
               <div class="tab-sel" id="tabSel" hidden>
                 <div class="tab-sel-bar" id="tabSelBar">
                   <span id="tsLabel">Bar 1</span>
@@ -291,8 +239,6 @@
         <div class="panel-head">
           <h2>Chords</h2>
           <div class="actions">
-            <button class="btn sm learn-btn" id="learnBtn" data-gate="learn" type="button" title="Learn the song without the tab, section by section"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5l2.5 2.5 4.5-5"/></svg><span>Tile by Tile</span></button>
-            <button class="btn sm" id="pdfBtn" data-gate="pdf" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15l3 3 3-3"/></svg>Export PDF</button>
           </div>
         </div>
         <div class="notekey" id="noteKey" role="group" aria-label="Colour of each note"></div>
@@ -330,7 +276,7 @@
     <div class="tools" id="dockTools">
       <label class="speed" for="speed" data-gate="tools" title="Speed">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>
-        <select id="speed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="125">125%</option></select>
+        <select id="speed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="65">65%</option><option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="125">125%</option></select>
       </label>
       <button class="tbtn accent" id="loopBtn" data-gate="loop" aria-pressed="false" disabled title="Loop"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Loop</span></button>
       <button class="tbtn" id="metroBtn" data-gate="tools" aria-pressed="false" disabled title="Metronome"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l3.5 18h-13z"/><path d="M12 16l6-8"/></svg><span>Metronome</span></button>
@@ -389,7 +335,7 @@
   </div>
   <footer class="bm-foot">
     <button type="button" class="bm-play" id="bmPlay"><svg class="i f" viewBox="0 0 24 24" id="bmPlayIcon"><path d="M8 5v14l11-7z"/></svg><span id="bmPlayText">Play on loop</span></button>
-    <label class="bm-opt">Speed <select id="bmSpeed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="125">125%</option></select></label>
+    <label class="bm-opt">Speed <select id="bmSpeed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="65">65%</option><option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="125">125%</option></select></label>
     <label class="bm-opt"><input type="checkbox" id="bmCountIn" checked> 1-bar count-in</label>
     <!-- O metrónomo e o seu som juntos, num só controlo -->
     <div class="bm-metro" role="group" aria-label="Metronome">
@@ -440,7 +386,7 @@
   <div class="sheet-body">
     <button class="set-premium" type="button" id="setPremium">
       <span class="set-premium-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg></span>
-      <span class="set-premium-text"><strong id="setPremiumText">Go Premium</strong><span id="setPremiumSub">Try 15 days free: loop, Tile by Tile, every bar up close and more</span></span>
+      <span class="set-premium-text"><strong id="setPremiumText">Go Premium</strong><span id="setPremiumSub">Try 15 days free: loop, learning mode, every bar up close and more</span></span>
       <svg class="i set-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </button>
 
@@ -504,62 +450,6 @@
   </div>
 </aside>
 
-<!-- Tile by Tile: a contagem antes de cada volta, no meio do ecrã; e, no fim das voltas, repetir ou avançar -->
-<div class="learn-overlay" id="learnOverlay" hidden>
-  <div class="lo-count" id="loCount" hidden aria-live="assertive"><small id="loCountLab">Run 1 of 3</small><b id="loNum"></b></div>
-  <section class="lo-done" id="loDone" role="dialog" aria-labelledby="loTitle" hidden>
-    <span class="lo-tick" aria-hidden="true">✓</span>
-    <h2 id="loTitle">Done!</h2>
-    <p id="loText"></p>
-    <div class="lo-actions">
-      <button class="btn" id="loRepeat" type="button">Repeat 3 more times</button>
-      <button class="btn primary" id="loNext" type="button"><span id="loNextLabel">Next step</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-    </div>
-  </section>
-</div>
-<!-- Ao abrir uma música: escolher entre aprender com o Tile by Tile ou só abrir a tab -->
-<div class="scrim" id="modeScrim" hidden></div>
-<section class="mode-pick" id="modePick" role="dialog" aria-modal="true" aria-labelledby="mpTitle" hidden>
-  <button class="ibtn pw-close" id="mpClose" type="button" aria-label="Close and open the tab">✕</button>
-  <p class="pw-kicker" id="mpSong"></p>
-  <h2 id="mpTitle" aria-live="polite">Learn it by heart?</h2>
-  <div class="mp-build" id="mpBuild" aria-hidden="true" hidden></div>
-  <button class="mp-skip" id="mpSkip" type="button" hidden>Skip</button>
-  <div class="mp-options" id="mpOptions">
-    <p class="mp-sub" id="mpSub" hidden></p>
-    <div class="mp-prog" id="mpProg" hidden>
-      <div class="mp-prog-top"><span class="mp-pct"><b id="mpPct">0%</b><small>by heart</small></span><span class="mp-count" id="mpCount"></span></div>
-      <div class="mp-segs" id="mpSegs" role="img"></div>
-      <div class="mp-next" id="mpNextRow"><span>Next part</span><b id="mpNext"></b></div>
-    </div>
-    <ol class="mp-how" id="mpHow" hidden>
-      <li><b>01</b><span>Play a part with the tab</span></li>
-      <li><b>02</b><span>Play it again without it</span></li>
-      <li><b>03</b><span>Join it to the rest</span></li>
-    </ol>
-    <button class="mp-go" id="mpLearn" type="button">
-      <span class="mp-led" aria-hidden="true"><i></i></span>
-      <span class="mp-go-t"><small>Focus mode <em class="mp-badge" id="mpBadge" hidden></em></small><strong id="mpGo">Start</strong></span>
-      <svg class="i mp-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      <span class="mp-play" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></span>
-    </button>
-    <button class="mp-alt" id="mpTab" type="button">Just open the tab</button>
-  </div>
-</section>
-<div class="scrim" id="learnIntroScrim" hidden></div>
-<section class="learn-intro" id="learnIntro" role="dialog" aria-modal="true" aria-labelledby="liTitle" hidden>
-  <button class="ibtn pw-close" id="learnIntroClose" type="button" aria-label="Close">✕</button>
-  <p class="pw-kicker">Tile by Tile</p>
-  <h2 id="liTitle">You’ll learn this song in 5 sections.</h2>
-  <p class="pw-lead">Each section goes through the same steps. Every run starts with a count-in and is counted for you. After the last run it stops, so you can repeat it or move on.</p>
-  <ol class="li-steps">
-    <li><b>1</b><strong>With the tab</strong><span>Read the tab and play along, as slow as you need.</span><em>3 runs</em></li>
-    <li><b>2</b><strong>Without the tab</strong><span>The tab hides and only the chord tiles stay. Play it from memory.</span><em>3 runs · no peeking</em></li>
-    <li><b>3</b><strong>Join it</strong><span>Play it right after the sections you already know, still with no tab.</span><em>2 runs</em></li>
-  </ol>
-  <p class="li-end">After the last section you play the whole song once, start to finish, with no tab.</p>
-  <button class="btn primary li-start" id="learnIntroStart" type="button">Start</button>
-</section>
 <div class="scrim" id="pwScrim" hidden></div>
 <section class="paywall" id="paywall" role="dialog" aria-modal="true" aria-labelledby="pwTitle" hidden>
   <button class="ibtn pw-close" id="pwClose" type="button" aria-label="Close">✕</button>
@@ -567,7 +457,7 @@
   <h2 id="pwTitle">Keep everything you’ve built</h2>
   <p class="pw-lead" id="pwLead">Practising is always free. Premium is for the songs you keep coming back to.</p>
   <ul class="pw-feats">
-    <li><b>Tile by Tile, loop, play along and solo</b> <span>Every practice tool unlocked</span></li>
+    <li><b>Learning mode, loop, play along and solo</b> <span>Every practice tool unlocked</span></li>
     <li><b>Unlimited “My songs”</b> <span>Free account keeps 3</span></li>
     <li><b>Expand any bar</b> <span>Notes up close and how to count them</span></li>
     <li><b>PDF charts</b> <span>Take the song map to rehearsal</span></li>

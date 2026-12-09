@@ -1,5 +1,5 @@
 // Sincronização do leitor com a tablatura e o esquema (Playwright), nos casos que já falharam:
-// loop + clique na tablatura, repetições, Stop/fim da música, Tile by Tile e troca de música.
+// loop + clique na tablatura, repetições, Stop/fim da música, Learning mode e troca de música.
 // Uso: npm run dev  e depois  node qa/tab-sync.cjs http://localhost:5173/
 // (sem Supabase configurado, como em `npm run dev`, tudo fica desbloqueado e nada precisa de conta)
 const { chromium } = require('playwright');
@@ -47,8 +47,6 @@ const BAR = 3840;
     fs.writeFileSync(TMP + '/repeats.gp', Buffer.from(bytes));
     await p.setInputFiles('#fileInput', TMP + '/repeats.gp');
     await p.waitForFunction(() => document.getElementById('songTitle').textContent === 'Repeats', null, { timeout: 10000 }); await ready();
-    // Ao abrir um ficheiro pergunta-se como o tocar (Tile by Tile ou só a tab): aqui, só a tab
-    if (await p.locator('#modePick').isVisible()) await p.keyboard.press('Escape');
   };
 
   await p.goto(BASE + 'player?sample'); await ready();
@@ -121,45 +119,61 @@ const BAR = 3840;
     ok(+(await S()).bar === before + 1, 'bar did not advance');
   });
 
-  await test('Tile by Tile: a click on the tab keeps the run inside the section', async () => {
-    await p.click('#learnCtaBtn'); await p.waitForTimeout(700);
-    if (await p.locator('#learnIntro:not([hidden])').count()) { await p.click('#learnIntroStart'); await p.waitForTimeout(300); }
-    const a = await S(); ok(a.range && a.range[0] === 0 && a.range[1] === 4 * BAR, 'step range: ' + JSON.stringify(a));
-    await clickTab(2);
-    const c = await S(); ok(c.range && c.range[1] === 4 * BAR && !c.looping, 'range lost: ' + JSON.stringify(c));
-    ok(c.bar === '2', 'not on the clicked bar');
+  // Learning mode: compassos [primeiro, último] do passo, lidos do painel ("Bars 5–8" → [4, 7])
+  const lmBars = () => p.evaluate(() => { const m = document.getElementById('lmBars').textContent.match(/(\d+)(?:–(\d+))?/); return [+m[1] - 1, +(m[2] || m[1]) - 1]; });
+  const tickOf = i => p.evaluate(i => window.__apis.at(-1).tickCache.masterBars.find(m => m.masterBar.index === i).start, i);
+  await test('Learning mode: on → loop on the section of the current bar, speed down to 65%, rest of the tab dimmed', async () => {
+    await pause(); await blur(); await p.keyboard.press('Home').catch(() => {});
+    await p.click('#lmToggle'); await p.waitForTimeout(600);
+    ok(await p.locator('#lmPanel').isVisible(), 'panel not shown');
+    ok(await p.getAttribute('#lmToggle', 'aria-checked') === 'true', 'switch not on');
+    ok(await p.inputValue('#speed') === '65', 'speed ' + await p.inputValue('#speed'));
+    const [f, l] = await lmBars(), a = await S();
+    ok(a.looping && a.range && a.range[0] === await tickOf(f), 'step loop: ' + JSON.stringify(a));
+    ok(+a.bar >= f && +a.bar <= l, 'not inside the step: ' + a.bar);
+    ok(await p.locator('#lmVeil i').count() > 0, 'nothing dimmed');
+    return await p.textContent('#lmStep') + ' · ' + await p.textContent('#lmName');
   });
-  await test('Tile by Tile: arrow keys cannot leave the section being learnt', async () => {
-    await blur(); for (let k = 0; k < 6; k++) await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
-    const c = await S(); ok(c.bar === '3' && c.range && c.range[1] === 4 * BAR, JSON.stringify(c));
-    for (let k = 0; k < 8; k++) await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300);
-    ok((await S()).bar === '0', 'did not stop at the first bar');
+  await test('Learning mode: a click on a bar of another section goes to that step (loop moves there)', async () => {
+    const [, l] = await lmBars(), step = await p.textContent('#lmStep');
+    await clickTab(l + 1);
+    ok(await p.textContent('#lmStep') !== step, 'still ' + step);
+    const [f2] = await lmBars(), c = await S();
+    ok(f2 === l + 1 && c.looping && c.range && c.range[0] === await tickOf(f2), 'range: ' + JSON.stringify(c));
+    ok(c.bar === String(l + 1), 'not on the clicked bar: ' + c.bar);
   });
-  await test('Tile by Tile: a run ends at the end of the section and counts', async () => {
-    await p.selectOption('#learnSpeed', '125');
-    await p.click('#learnPlay');
-    await p.waitForFunction(() => /1 of 3/.test(document.getElementById('learnRuns').textContent), null, { timeout: 25000 });
-    const c = await S(); ok(c.tick <= 4 * BAR + 10, 'played past the section: ' + JSON.stringify(c));
-    await p.click('#learnPlay'); await p.waitForTimeout(300); // cancela a contagem da volta seguinte
-    await pause();
+  await test('Learning mode: arrow keys inside the step stay on its loop; Previous step goes back', async () => {
+    await p.click('#lmPrev'); await p.waitForTimeout(400);
+    ok(/^Step 1 /.test(await p.textContent('#lmStep')), await p.textContent('#lmStep'));
+    ok(await p.locator('#lmPrev').isDisabled(), 'previous enabled on the first step');
+    const [f] = await lmBars(); ok((await S()).bar === String(f), 'not at the start of the step');
   });
-  await test('Tile by Tile: an expanded bar loops only itself, its loops are not runs of the step', async () => {
-    const runs = () => p.evaluate(() => document.getElementById('learnRuns').textContent);
-    const before = await runs();
-    await clickTab(1); await p.click('#tsExpand'); await p.waitForTimeout(400);
-    await p.click('#bmPlay');
-    let min = Infinity, max = 0; const t0 = Date.now();
-    while (Date.now() - t0 < 7000) { const c = await S(); min = Math.min(min, c.tick); max = Math.max(max, c.tick); await p.waitForTimeout(80); } // 3 ou mais voltas
-    ok(min >= BAR - 30 && max <= 2 * BAR + 30, 'left the bar: ticks ' + min + '…' + max);
-    ok((await runs()) === before, 'bar loops counted as runs: ' + await runs());
-    ok(await p.evaluate(() => document.getElementById('learnOverlay').hidden), 'count-in/overlay shown over the window');
+  await test('Learning mode: an expanded bar loops only itself; closing it gives the step loop back', async () => {
+    const [f] = await lmBars();
+    await clickTab(f); await p.click('#tsExpand'); await p.waitForTimeout(400);
     await p.click('#bmClose'); await p.waitForTimeout(500);
-    const c = await S(); ok(c.state === 0 && c.range && c.range[0] === 0 && c.range[1] === 4 * BAR && !c.looping, 'step range not restored: ' + JSON.stringify(c));
+    const c = await S(); ok(c.looping && c.range && c.range[0] === await tickOf(f), 'step loop not restored: ' + JSON.stringify(c));
   });
-  await test('Opening another (shorter) song while in Tile by Tile works', async () => {
+  await test('Learning mode: “Mark as mastered” → 100% and the next step', async () => {
+    const name = await p.textContent('#lmName');
+    await p.click('#lmMaster'); await p.waitForTimeout(500);
+    ok(await p.textContent('#lmName') !== name, 'did not move on');
+    await p.click('#lmPrev'); await p.waitForTimeout(300);
+    ok(/100% mastered/.test(await p.textContent('#lmPct')), await p.textContent('#lmPct'));
+  });
+  await test('Learning mode off: full tab, panel gone, loop back to how it was (off), speed kept', async () => {
+    await p.click('#lmExit'); await p.waitForTimeout(400);
+    ok(await p.locator('#lmPanel').isHidden(), 'panel still shown');
+    ok(await p.locator('#lmVeil i').count() === 0, 'tab still dimmed');
+    const c = await S(); ok(!c.range && !c.looping && c.loopBtn === 'false', JSON.stringify(c));
+    ok(await p.inputValue('#speed') === '65', 'speed changed');
+    await p.selectOption('#speed', '100');
+  });
+  await test('Opening another (shorter) song while in learning mode turns it off', async () => {
+    await p.click('#lmToggle'); await p.waitForTimeout(300);
     await loadRepeats();
     ok(await p.locator('#chart .bar').count() === 8, 'bars: ' + await p.locator('#chart .bar').count());
-    ok(!(await p.evaluate(() => document.body.classList.contains('learning'))), 'still in Tile by Tile');
+    ok(await p.locator('#lmPanel').isHidden() && await p.getAttribute('#lmToggle', 'aria-checked') === 'false', 'still in learning mode');
     const c = await S(); ok(!c.range && c.bar === null, JSON.stringify(c));
   });
 

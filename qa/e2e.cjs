@@ -32,8 +32,7 @@ const CAPTURE = () => {
   const bars = () => p.locator('#chart .bar').count();
   const waitReady = async () => { await p.waitForFunction(() => document.querySelectorAll('#chart .bar').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(800); };
   /** Sem conta, carregar um ficheiro pede para criar conta: fecha o pedido e diz se apareceu. */
-  // (Com conta, a música abre e pergunta-se como a tocar: "Tile by Tile" ou só a tab. Aqui fica-se pela tab.)
-  const closeSignup = async () => { await p.waitForTimeout(600); if (!(await p.locator('dialog.auth-dialog[open]').count())) { if (await p.locator('#modePick').isVisible()) await p.keyboard.press('Escape'); return false; } await p.keyboard.press('Escape'); await p.waitForTimeout(300); return true; };
+  const closeSignup = async () => { await p.waitForTimeout(600); if (!(await p.locator('dialog.auth-dialog[open]').count())) return false; await p.keyboard.press('Escape'); await p.waitForTimeout(300); return true; };
   const waitSynth = () => p.waitForFunction(() => { const a = window.__apis.at(-1); return a && a.isReadyForPlayback; }, null, { timeout: 30000 });
 
   await test('Home page is the player: the sample tab opens straight away', async () => {
@@ -172,12 +171,11 @@ const CAPTURE = () => {
     const [d] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#pdfBtn')]);
     const f = path.join(TMP, 'out.pdf'); await d.saveAs(f); const sz = fs.statSync(f).size; ok(sz > 5000, 'tiny pdf'); return `${d.suggestedFilename()} ${Math.round(sz / 1024)} KB`;
   });
-  await test('Learn mode (Tile by Tile) starts from ?learn', async () => {
+  await test('Learning mode turns on from ?learn', async () => {
     await p.goto(BASE + 'player.html?learn'); await waitReady(); await p.waitForTimeout(800);
     if (gated) { ok(await p.locator('dialog[open]').count() === 1, 'no gate shown for guest'); await p.keyboard.press('Escape'); return 'guest: sign-up prompt shown (gated, as designed)'; }
-    if (!(await p.locator('#learnPanel').isVisible())) return 'SKIP/INFO: panel not visible (gated or needs a song) — ' + (await p.evaluate(() => document.body.className));
-    if (await p.locator('#learnIntro').isVisible()) await p.click('#learnIntroStart');
-    const t = await p.textContent('#learnTitle'); await p.click('#learnNext'); await p.waitForTimeout(500); const t2 = await p.textContent('#learnTitle');
+    ok(await p.locator('#lmPanel').isVisible(), 'panel not visible');
+    const t = await p.textContent('#lmName'); await p.click('#lmNext'); await p.waitForTimeout(500); const t2 = await p.textContent('#lmName');
     ok(t !== t2, 'next did nothing'); return `${t.trim()} → ${t2.trim()}`;
   });
   await test('Help, licenses and account pages load', async () => {

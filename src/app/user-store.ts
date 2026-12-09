@@ -1,4 +1,4 @@
-// Dados da pessoa (notas, secções, progresso, Tile by Tile, preferências), guardados NA CONTA.
+// Dados da pessoa (notas, secções, progresso, preferências), guardados NA CONTA.
 // Enquanto a página está aberta ficam em memória; as alterações vão para a conta (tabela user_data)
 // juntas, a cada 1,5 s. Nada fica no browser. Sem conta, valem só enquanto a página está aberta.
 

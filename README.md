@@ -35,7 +35,7 @@ Testes no browser (Playwright), com o site a correr:
 | Comando | O que verifica |
 |---|---|
 | `node qa/e2e.cjs http://localhost:4173/ prod` | Percursos principais (depois de `npm run build && npm run preview`) |
-| `node qa/tab-sync.cjs http://localhost:5173/` | Leitor, tablatura e esquema em sintonia: loop + clique na tablatura, repetições, Stop e fim da música, Tile by Tile, troca de música (com `npm run dev`) |
+| `node qa/tab-sync.cjs http://localhost:5173/` | Leitor, tablatura e esquema em sintonia: loop + clique na tablatura, repetições, Stop e fim da música, Learning mode, troca de música (com `npm run dev`) |
 | `node qa/account-sync.cjs http://localhost:5174/` | Conta e sincronização dos dados, com um Supabase simulado (o comando para servir o site está no cabeçalho do ficheiro) |
 
 ## Estrutura
@@ -72,6 +72,7 @@ src/
     metro-inject.ts        Mistura o metrónomo e a contagem no fluxo de áudio da música, na amostra exata
     plan.ts                Planos (sem conta / Free / Premium) e o que cada um desbloqueia
     practice.ts            Progresso por secção (tempo, melhor velocidade, "Mastered")
+    learning-mode.ts       Learning mode: % dominada, "dominada" à mão, passo de cada compasso e dica de cada passo
     billing.ts             Preços e links de pagamento (Stripe)
     cloud.ts, cloud-plan.ts   Conta, "My songs" e dados da pessoa (Supabase)
     auth-ui.ts, auth-errors.ts   Janela de entrar / criar conta / nova palavra-passe
@@ -92,20 +93,21 @@ Para cada compasso soma a duração de cada nota desse instrumento por classe de
 mais grave de cada tempo e ao início do compasso, e compara com modelos de acorde maior, menor e power chord.
 Se o ficheiro tiver acordes escritos nesse instrumento, usa esses.
 
-### Tile by Tile (aprender de cor)
+### Learning mode (aprender secção a secção)
 
-Método guiado no leitor (`player.html?learn`, atalho `learn.html`). Ao abrir uma música (ficheiro carregado ou escolhida
-em "My songs"), uma janela pergunta como a tocar: **Tile by Tile** ou só a tab. Aparece na primeira vez de cada música
-(`mapa:asked:<música>`) e, depois, só enquanto houver um percurso a meio; a música que abre sozinha ao entrar não pergunta. O percurso (`src/app/learn-path.ts`, testado) é,
-para cada secção: **Learn** (só a tab dessa secção em loop, `display.startBar`/`barCount` do alphaTab) →
-**Remember** (a tab esconde-se, ficam só os quadrados dessa secção) → **Connect** (a partir da 2.ª secção, toca-se
-da 1.ª até essa, seguido e sem a tab). A última ligação é a música toda.
+Modo opcional do próprio leitor da tab (deixou de haver uma página/percurso à parte, o antigo Tile by Tile). Liga-se no
+interruptor **Learning mode**, no cabeçalho da tab (ou com `?learn`, atalho `learn.html`); está desligado por omissão e só
+dura a sessão. Com o modo ligado (`src/main.ts`, secção "Learning mode"; regras puras em `src/app/learning-mode.ts`, testado):
 
-- Cada volta do loop conta (3 por secção, 2 ao ligar, 1 na música toda); o botão do passo seguinte acende-se.
-- **Peek**: carregar e manter mostra a tab por cima; a volta em que se espreitou não conta.
-- No topo, a música em miniatura: um quadrado por compasso, cinzento até a secção se saber de cor e depois com a
-  cor da nota; as secções já tocadas seguidas ficam ligadas, com a percentagem da música sabida de cor.
-- O passo fica na conta (`user_data`, chave `mapa:learn:<música>`, `{ v: 2, step }`; o formato antigo é convertido).
+- Cada secção da música é um **passo**. Só a secção do passo fica em foco: os compassos das outras ficam esbatidos por um
+  véu (`#lmVeil`, retângulos sobre as posições do `boundsLookup` do alphaTab, refeito a cada desenho), sem sair da tab.
+- O **loop** liga-se na secção do passo (o mesmo loop por secção do leitor) e a velocidade desce para 65 % se estiver acima;
+  o painel traz a rampa **65 % → 85 % → 100 %** (os valores existem também no controlo de velocidade).
+- O painel mostra "Step N of M", o nome e os compassos da secção, a **% dominada** (do progresso por secção: cada volta
+  completa a 100 % conta um terço; 3 voltas = dominada) e uma **dica** de prática conforme a secção.
+- **Previous / Next step**; **Mark as mastered** dá a secção por dominada no progresso e avança. Clicar num compasso de
+  outra secção (ou as setas) leva a esse passo; com o loop desligado à mão, o passo acompanha o compasso a tocar.
+- Ao desligar: a tab volta a ficar toda nítida, o painel sai e o loop volta ao estado de antes; a velocidade fica onde está.
 
 ### Metrónomo exato
 
@@ -119,9 +121,9 @@ públicos do alphaTab (se não os encontrar, volta ao método antigo). O som "Cl
 Para confirmar, compara-se, no mesmo fluxo, o clique do alphaTab (volume 1) com o som do site: coincidem na mesma
 amostra em todas as batidas (a velocidades diferentes, com contagem, a meio da música, depois de pausar e em loop).
 
-### O trecho a tocar (loop, Tile by Tile) e a tablatura
+### O trecho a tocar (loop) e a tablatura
 
-O loop de uma secção ou de um compasso e os passos do Tile by Tile são um **trecho** (`playbackRange`) pedido ao alphaTab.
+O loop de uma secção ou de um compasso (e o do Learning mode) é um **trecho** (`playbackRange`) pedido ao alphaTab.
 O alphaTab também mexe nesse trecho por conta própria: um clique na tablatura tira-o e arrastar cria outro. Por isso o site
 guarda o trecho que pediu (`ownRange`, em `src/main.ts`) e repõe-o depois de cada clique na tablatura (`beatMouseUp`); a posição
 clicada mantém-se se estiver dentro do trecho. Sem loop, arrastar na tablatura não deixa nenhum trecho escondido.
@@ -129,7 +131,7 @@ clicada mantém-se se estiver dentro do trecho. Sem loop, arrastar na tablatura 
 - Os limites do trecho vêm da ordem real de reprodução (`tickCache.masterBars`): com **repetições**, o loop de um compasso é só
   esse compasso, e o de uma secção inclui as suas repetições (`barEndTick`, `barsRange`).
 - **Stop** e o fim da música levam o leitor ao início do trecho (ou da música); o esquema e a barra de progresso acompanham.
-- No Tile by Tile, as setas e os cliques não saem da secção do passo.
+- No Learning mode, as setas e os cliques que saem da secção do passo levam ao passo dessa secção.
 - Largar o botão do rato fora da tablatura acaba o clique na mesma (entrega-se à tablatura o "largar" que ela esperava).
 
 ### alphaTab
@@ -148,13 +150,13 @@ e são servidas pelo próprio site (`src/fonts.ts`). Para o PDF, `scripts/pdf-fo
 
 Tudo fica na conta (Supabase): cada música é um ficheiro no bucket privado `songs` (pasta `<user_id>/`, nome = SHA-256 do
 id título | artista | nº de compassos) e uma linha na tabela `songs`; as alterações (secções, notas, instrumento), o progresso,
-o passo do Tile by Tile e as preferências ficam na tabela `user_data` (chave → valor). O site guarda tudo em memória enquanto a
+e as preferências ficam na tabela `user_data` (chave → valor). O site guarda tudo em memória enquanto a
 página está aberta e envia as alterações a cada 1,5 s (`src/app/user-store.ts`). **No browser só fica a sessão de login.**
 
 - Os envios vão um de cada vez e por ordem; ao fechar a página (ou ao passá-la para segundo plano), o que falta segue logo num
   pedido `keepalive`, que o browser acaba mesmo depois de a página fechar.
 - Ao voltar ao separador (e quando a rede volta), o site lê outra vez os dados da conta e mostra o que mudou noutro dispositivo
-  (notas, secções, instrumento, progresso, Tile by Tile, preferências). O que foi alterado aqui e ainda não seguiu nunca é substituído.
+  (notas, secções, instrumento, progresso, preferências). O que foi alterado aqui e ainda não seguiu nunca é substituído.
 - Se a página abrir sem rede, nada é enviado até se conseguir ler a conta (senão os valores por defeito escreviam por cima dos guardados).
 
 Na primeira vez que alguém entra num browser onde uma versão antiga deixou músicas (IndexedDB) ou dados (`localStorage`),
@@ -213,7 +215,7 @@ As regras de cada plano estão em `src/app/plan.ts` (o limite de músicas també
 | Sem conta | Conta grátis | Premium |
 |---|---|---|
 | Só a **música de exemplo** (nada fica guardado) | Até **3 músicas** na conta | Músicas ilimitadas na conta |
-| Tocar, esquema e tablatura | Velocidade, metrónomo, contagem, notas nos compassos | **Tile by Tile**, **loop** (música, secção, compasso), **play along**, **solo** |
+| Tocar, esquema e tablatura | Velocidade, metrónomo, contagem, notas nos compassos | **Learning mode**, **loop** (música, secção, compasso), **play along**, **solo** |
 | — | — | **Expandir um compasso**, **PDF do esquema**, **progresso por secção** |
 
 - **Experiência ("reverse trial")**: cada conta nova tem 15 dias de Premium, sem cartão (gatilho em `auth.users`, ver `supabase/migrations/002_entitlements.sql` e `008_trial_15_days.sql`). Depois passa para Free e mantém tudo o que já tinha.

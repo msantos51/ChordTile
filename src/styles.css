@@ -147,11 +147,11 @@ svg.f { fill: currentColor; stroke: none; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; min-height: 30px; }
 .panel-head h2 { margin: 0; font: 500 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
 .panel-head .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-/* Computador: só a tablatura, expandida e centrada (o esquema só aparece no Tile by Tile) */
+/* Computador: só a tablatura, expandida e centrada */
 @media (min-width: 1101px) {
-  body:not(.learning)[data-desk="chart"] .tabcol, body:not(.learning)[data-desk="tab"] .chartcol { display: none; }
-  body:not(.learning)[data-desk="chart"] .cols { grid-template-columns: minmax(0, 900px); justify-content: center; }
-  body:not(.learning)[data-desk="tab"] .cols { grid-template-columns: minmax(0, 1100px); justify-content: center; }
+  body[data-desk="chart"] .tabcol, body[data-desk="tab"] .chartcol { display: none; }
+  body[data-desk="chart"] .cols { grid-template-columns: minmax(0, 900px); justify-content: center; }
+  body[data-desk="tab"] .cols { grid-template-columns: minmax(0, 1100px); justify-content: center; }
 }
 
 /* ---------- Esquema ---------- */
@@ -355,7 +355,8 @@ svg.f { fill: currentColor; stroke: none; }
   .notekey { display: none; }
   .content { padding-top: 10px; }
   .tabpanel { padding: 6px; }
-  .tabpanel .panel-head { display: none; }
+  .tabpanel .panel-head h2, .tabpanel .now-chip { display: none; }
+  .tabpanel .panel-head { margin-bottom: 4px; min-height: 0; justify-content: flex-end; }
   #songMeta { display: none; }
   .dock { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
   .play { width: 44px; height: 44px; }
@@ -791,8 +792,6 @@ label.set-item { cursor: pointer; }
 .lib-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-meta { font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-now { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink); font: 600 10px var(--f-mono); letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
-.lib-learn { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--accent); color: var(--ink); font: 600 10px var(--f-mono); letter-spacing: .04em; vertical-align: 1px; }
-.lib-learn.done { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .lib-del { flex: none; width: 36px; height: 36px; border-radius: var(--r-pill); border: 0; background: transparent; color: var(--ink-soft); display: grid; place-items: center; cursor: pointer; }
 .lib-del:hover { background: var(--panel-2); color: var(--ink); }
 .lib-del .i { width: 17px; height: 17px; }
@@ -830,180 +829,6 @@ label.set-item { cursor: pointer; }
   .set-item:has(.set-inline) .set-label small { display: none; }
 }
 
-/* ---------- Tile by Tile (aprender sem a tab, secção a secção) ----------
-   De cima para baixo: as secções da música · os passos da secção de agora · o que fazer (uma frase) e as voltas ·
-   tocar / espreitar / velocidade / mais opções · voltar e passo seguinte. */
-.learn-btn { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }
-.learn-btn .i { width: 15px; height: 15px; }
-.learn-panel { max-width: 1440px; margin: 0 auto 18px; padding: 18px 22px; border-radius: var(--r-card); background: var(--panel); border: 1px solid var(--line-2);
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-/* Em cima: "Tile by Tile" · as secções · % sem tab, "?" e sair */
-.learn-head { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
-.learn-kicker { font: 600 11px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
-.learn-head-end { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.learn-pct { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.learn-pct strong { font: 700 20px var(--f-mono); color: var(--accent-text); }
-.learn-pct span { font-size: 12px; color: var(--ink-soft); }
-.learn-how { font-weight: 700; }
-/* As secções: ✓ já sem tab · cheia a de agora · as outras com contorno */
-.learn-path { list-style: none; margin: 0; padding: 2px; display: flex; gap: 6px; flex: 1 1 320px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.lp-item { flex: none; }
-.lp-item button { height: 34px; padding: 0 13px; border-radius: var(--r-pill); border: 1px solid var(--line-2); background: transparent; color: var(--ink-soft);
-  font: 500 13px var(--f-body); white-space: nowrap; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
-.lp-item button:hover:not(:disabled) { border-color: var(--hover-line); color: var(--ink); }
-/* Secções ainda bloqueadas e o botão de avançar antes das voltas: visíveis, mas apagados */
-.lp-item button:disabled { border-style: dashed; }
-.learn-next:disabled { cursor: not-allowed; filter: none; }
-.lp-item.known button { border-color: transparent; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); font-weight: 700; }
-.lp-item.known button::before { content: "✓ "; }
-.lp-item.now button { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-.lp-item.now button[aria-current]::before { content: "● "; }
-.lp-item.now.known button::before { content: "✓ "; }
-/* Acabou de se tocar sem a tab: a etiqueta brilha */
-.lp-item.lit button { animation: lp-glow 1.4s ease-out; }
-@keyframes lp-light { from { transform: scale(.2); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes lp-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
-/* Os passos da secção de agora */
-.learn-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.learn-steps li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 14px; border-radius: var(--r-item, 12px); background: var(--bg); color: var(--ink-soft); font-size: 14px; }
-.learn-steps li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.learn-steps b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; border: 2px solid var(--line-2); box-sizing: border-box; }
-.learn-steps li.done b { border: 0; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-text); }
-.learn-steps li.now { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--ink); font-weight: 700; }
-.learn-steps li.now b { border: 0; background: var(--accent); color: var(--accent-ink); }
-/* O que fazer agora, numa frase · as voltas */
-.learn-stage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 40px; }
-.learn-what { flex: 1 1 420px; min-width: 0; display: grid; gap: 6px; }
-.learn-panel h2 { margin: 0; font-size: clamp(20px, 2vw, 26px); line-height: 1.2; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
-.learn-text { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-soft); max-width: 75ch; }
-.learn-text strong { color: var(--ink); }
-.learn-runs { margin: 0; display: flex; align-items: center; gap: 12px; }
-.learn-runs:empty { display: none; }
-.lr-pips { display: inline-flex; gap: 8px; }
-.lr-pips i { width: 38px; height: 38px; border-radius: 50%; border: 2px dashed var(--line-2); box-sizing: border-box; display: grid; place-items: center;
-  font: 800 16px var(--f-body); font-style: normal; color: var(--accent-ink); transition: background .25s, border-color .25s; }
-.lr-pips i.on { border: 0; background: var(--accent); animation: lp-light .45s both cubic-bezier(.2, .9, .3, 1.4); }
-.lr-count { font: 700 14px var(--f-mono); color: var(--ink); white-space: nowrap; }
-.learn-runs.met .lr-count { color: var(--accent-text); }
-/* Peek: só nos passos sem a tab */
-.learn-peek { display: none; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
-body.learn-tiles .learn-peek { display: inline-flex; }
-.learn-peek[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.learn-more[aria-expanded="true"] { border-color: var(--accent); }
-/* Comandos (a barra de baixo esconde-se enquanto se aprende): tocar, espreitar, velocidade, mais opções · voltar e seguinte */
-.learn-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
-.learn-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.learn-controls .learn-play { min-height: var(--h-ctl-lg); padding: 0 22px; }
-.learn-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: var(--r-item, 12px); background: var(--bg); }
-.learn-tools .tbtn:disabled { opacity: .5; }
-.learn-status { flex: 1 1 140px; min-width: 0; font-size: 12px; color: var(--ink-soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.learn-nav { margin-left: auto; display: flex; align-items: stretch; gap: 10px; }
-.learn-back { height: auto; min-height: var(--h-ctl-lg); }
-.learn-back .i { width: 16px; height: 16px; }
-/* O passo seguinte: discreto enquanto faltam voltas (pode-se saltar), vermelho quando estão feitas */
-.learn-next { display: inline-flex; align-items: center; gap: 14px; min-height: var(--h-ctl-lg); padding: 8px 14px 8px 18px;
-  border-radius: var(--r-item, 12px); border: 1px solid var(--line-2); background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
-.learn-next.ready { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); animation: ln-ready 1.6s ease-in-out infinite; }
-.learn-next:hover:not(:disabled) { filter: brightness(1.08); }
-.learn-next .ln-text { display: grid; line-height: 1.2; min-width: 0; }
-.learn-next small { font-size: 11.5px; font-weight: 500; opacity: .85; }
-.learn-next strong { font-size: 14.5px; font-weight: 700; }
-.learn-next .i { width: 20px; height: 20px; flex: none; }
-@keyframes ln-ready { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 60% { box-shadow: 0 0 0 10px transparent; } }
-@media (prefers-reduced-motion: reduce) { .lp-item.lit button, .lr-pips i.on, .learn-next.ready { animation: none; } }
-/* Contagem antes de cada volta (números grandes no meio do ecrã) e fim das voltas (repetir ou avançar) */
-.learn-overlay { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; pointer-events: none; padding: 16px; }
-.learn-overlay[hidden] { display: none; }
-.lo-count { display: grid; justify-items: center; gap: 4px; min-width: 180px; padding: 22px 34px 26px; border-radius: 28px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
-.lo-count small { font: 600 12px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); }
-.lo-count b { font: 900 120px/1 var(--f-body); color: var(--ink-strong); min-height: 120px; font-variant-numeric: tabular-nums; }
-.lo-count b.pop { animation: lo-pop .35s cubic-bezier(.2, .9, .3, 1.4); }
-@keyframes lo-pop { from { transform: scale(.6); opacity: .3; } to { transform: none; opacity: 1; } }
-.lo-done { pointer-events: auto; width: min(460px, 100%); display: grid; justify-items: center; gap: 12px; text-align: center; padding: 28px 24px 22px;
-  border-radius: var(--r-lg, 16px); background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
-.lo-tick { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font: 900 24px var(--f-body); }
-.lo-done h2 { margin: 0; font-size: 21px; line-height: 1.25; text-wrap: balance; }
-.lo-done p { margin: 0; font-size: 14px; color: var(--ink-soft); }
-.lo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
-.lo-actions .btn { min-height: var(--h-ctl-lg); padding: 0 20px; }
-@media (prefers-reduced-motion: reduce) { .lo-count b.pop { animation: none; } }
-@media (max-width: 600px) { .lo-count b { font-size: 96px; min-height: 96px; } .lo-actions .btn { flex: 1 1 100%; justify-content: center; } .lo-actions .btn span { display: inline; } }
-/* "How it works": o método numa janela */
-.learn-intro { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg, 16px); box-shadow: var(--shadow); padding: 28px 24px 22px; display: grid; gap: 16px; }
-#learnIntroScrim { z-index: 30; }
-.learn-intro h2 { margin: 0; font-size: 24px; line-height: 1.2; }
-.learn-intro p { margin: 0; }
-.li-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-.li-steps li { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: var(--r-item, 12px); background: var(--bg); }
-.li-steps b { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; }
-.li-steps strong { font-size: 16px; }
-.li-steps span { font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
-.li-steps em { font: 500 12px var(--f-mono); font-style: normal; color: var(--accent-text); margin-top: auto; }
-.li-end { font-size: 14px; color: var(--ink-soft); padding: 12px 16px; border-radius: var(--r-item, 12px); background: var(--bg); }
-.li-start { justify-self: end; min-height: var(--h-ctl-lg); padding: 0 24px; }
-body.learning .dock, body.learning .barbar { display: none !important; }
-/* Etapa "tab": só a tablatura, numa coluna */
-body.learn-tab .chartcol { display: none !important; }
-body.learn-tab .tabcol { display: block !important; }
-body.learn-tab .cols, body.learn-tiles .cols { grid-template-columns: minmax(0, 1fr); }
-/* Etapas sem a tab: só o esquema. A tab fica desenhada por cima, escondida, e aparece ao tocar em "Peek" (dá para a percorrer). */
-body.learn-tiles .chartcol { display: block !important; max-width: 900px; width: 100%; margin: 0 auto; }
-body.learning.learn-tiles .tabcol { display: block !important; position: fixed; z-index: 20; top: auto; left: 50%; width: min(1100px, calc(100vw - 32px));
-  bottom: calc(var(--dock-h, 0px) + 16px); transform: translate(-50%, 16px); visibility: hidden; opacity: 0; pointer-events: none;
-  transition: opacity .18s, transform .18s, visibility 0s .18s; }
-body.learning.learn-tiles .tabcol .tabpanel { box-shadow: var(--shadow); border: 1px solid var(--accent); }
-body.learning.learn-tiles #tabScroll { max-height: min(55vh, 460px); }
-body.learning.learn-tiles #tab { min-height: 0; }
-body.learning.learn-tiles.peeking .tabcol { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(-50%, 0); transition: opacity .15s, transform .15s; }
-body.learning .sbtn[aria-label^="Practise"], body.learning .learn-btn { display: none; }
-@media (max-width: 600px) {
-  /* Painel compacto: o que se está a aprender (tab ou quadrados) tem de caber no ecrã */
-  .learn-panel { padding: 12px; margin-bottom: 12px; gap: 12px; }
-  .learn-head { gap: 10px; }
-  .learn-path { order: 3; flex-basis: 100%; }
-  .lp-item button { height: 32px; padding: 0 11px; font-size: 12.5px; }
-  .learn-pct strong { font-size: 16px; }
-  .learn-steps { gap: 6px; }
-  .learn-steps li { flex-direction: column; gap: 5px; padding: 8px 4px; font-size: 12px; text-align: center; }
-  .learn-steps li span { white-space: normal; }
-  .learn-steps b { width: 24px; height: 24px; font-size: 12px; }
-  .learn-panel h2 { font-size: 19px; }
-  .learn-text { font-size: 13px; line-height: 1.45; }
-  .lr-pips i { width: 32px; height: 32px; font-size: 14px; }
-  .learn-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px; }
-  .learn-tools .tbtn { width: auto; min-width: 0; min-height: 44px; padding: 4px; }
-  .learn-tools .tbtn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .learn-status { display: none; }
-  /* Tocar, espreitar, opções e passo seguinte fixos em baixo, como a barra do leitor */
-  .learn-dock { display: grid; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--dock);
-    border-top: 1px solid var(--line-2); box-shadow: 0 -10px 40px rgba(0, 0, 0, .3);
-    padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
-  .learn-panel[hidden] .learn-dock { display: none; }
-  .learn-controls { flex-wrap: nowrap; gap: 8px; }
-  .learn-controls .learn-play { flex: 1; justify-content: center; min-height: 48px; }
-  .learn-controls .learn-play span { display: inline; white-space: nowrap; }
-  .learn-controls .learn-play { padding: 0 14px; min-width: 0; }
-  .learn-controls .speed { flex: none; width: auto; }
-  .learn-controls .speed > .i { display: none; }
-  .learn-peek span, .learn-more span { display: none; }
-  .learn-peek, .learn-more { width: 48px; min-height: 48px; padding: 0; justify-content: center; flex: none; }
-  .learn-nav { margin: 0; gap: 8px; }
-  .learn-back { width: 48px; padding: 0; justify-content: center; }
-  .learn-back span { display: none; }
-  .learn-next { flex: 1; min-width: 0; min-height: 48px; padding: 6px 12px 6px 14px; gap: 10px; justify-content: space-between; }
-  .learn-next small { font-size: 10.5px; }
-  .learn-next strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .learn-btn span { display: none; }
-  .li-start { justify-self: stretch; }
-  /* Menos distrações: sem o cabeçalho "Chart / Export PDF"; tab sem espaço vazio por baixo */
-  body.learning .chartcol > .panel-head { display: none; }
-  body.learning #tab { min-height: 0; }
-  body.learning .tabcol { position: static; }
-  /* O quadrado a tocar não cresce (o anel já o destaca) para não sair da secção */
-  body.learning .bar.playing { transform: none; }
-}
 
 /* Texto só para leitores de ecrã */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -1024,169 +849,6 @@ body.learning .sbtn[aria-label^="Practise"], body.learning .learn-btn { display:
 .bm-metro .bm-sound { border-radius: 0 var(--r-pill) var(--r-pill) 0; border-left: 0; max-width: 200px; }
 .bm-metro:has(#bmMetro:not(:checked)) .bm-sound { opacity: .55; }
 
-/* ---------- Faixa do Tile by Tile (por cima do esquema): uma linha, um segmento por secção ---------- */
-.learn-cta { max-width: 1440px; margin: 0 auto 14px; height: 52px; box-sizing: border-box; padding: 0 8px 0 10px; border-radius: var(--r-item);
-  display: flex; align-items: center; gap: 14px; background: var(--panel);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-2)); }
-.learn-cta .lc-icon { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center;
-  background: var(--accent); color: var(--accent-ink); }
-.learn-cta .lc-icon .i { width: 18px; height: 18px; }
-.learn-cta .lc-text { flex: none; display: flex; flex-direction: column; line-height: 1.2; }
-.learn-cta h2 { margin: 0; font-size: 14px; font-weight: 700; }
-.learn-cta #learnCtaText { margin: 0; font-size: 12px; color: var(--ink-soft); }
-/* Cada segmento é uma secção (largura = n.º de compassos), com o nome lá dentro */
-.lc-track { flex: 1 1 auto; min-width: 0; display: flex; gap: 3px; height: 22px; }
-.lc-seg { min-width: 0; border-radius: 5px; padding: 0 6px; display: flex; align-items: center; overflow: hidden;
-  background: var(--panel-2); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; }
-.lc-seg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lc-seg.known { background: var(--accent); }
-.lc-seg.next { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); box-shadow: inset 0 0 0 1.5px var(--accent-text); }
-:root[data-theme="light"] .lc-seg:not(.known) { color: var(--ink); }
-.lc-pct { flex: none; font: 500 13px var(--f-mono); color: var(--ink-soft); white-space: nowrap; }
-.lc-pct strong { font-weight: 600; color: var(--accent-text); }
-.learn-cta .lc-btn { flex: none; white-space: nowrap; height: 36px; max-width: 260px; }
-.learn-cta .lc-btn span { overflow: hidden; text-overflow: ellipsis; }
-.learn-cta .lc-btn .i { width: 16px; height: 16px; flex: none; }
-.learn-cta .lc-fold { flex: none; width: 36px; height: 36px; border: 1px solid var(--line); color: var(--ink-soft); }
-.learn-cta .lc-fold .i { width: 16px; height: 16px; transition: transform .15s; }
-/* Recolhida: só o ícone, o nome, a percentagem e o botão, num chip pequeno */
-.learn-cta.folded { width: fit-content; height: 40px; margin-inline: auto; padding-left: 4px; gap: 10px; border-radius: var(--r-pill); }
-.learn-cta.folded .lc-icon { width: 30px; height: 30px; border-radius: 50%; }
-.learn-cta.folded #learnCtaText, .learn-cta.folded .lc-track, .learn-cta.folded .lc-btn { display: none; }
-.learn-cta.folded .lc-fold { width: 30px; height: 30px; }
-.learn-cta.folded .lc-fold .i { transform: rotate(180deg); }
-body.learning .learn-cta { display: none; }
-@media (max-width: 900px) {
-  .learn-cta #learnCtaText { display: none; }
-}
-@media (max-width: 600px) {
-  .learn-cta { height: auto; min-height: 52px; flex-wrap: wrap; padding: 8px; gap: 8px 10px; margin-bottom: 12px; }
-  .learn-cta .lc-text { flex: 1 1 auto; }
-  .lc-track { order: 5; flex: 1 1 100%; }
-  .learn-cta .lc-btn { max-width: 170px; }
-  .learn-cta .lc-btn span { display: inline; }
-  .learn-cta:not(.folded) .lc-pct { display: none; }
-  .learn-cta.folded { flex-wrap: nowrap; min-height: 0; padding: 0 4px; }
-}
-
-/* ---------- Ao abrir uma música: aprender com o Tile by Tile ou só abrir a tab ---------- */
-.mode-pick { position: fixed; z-index: 31; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto;
-  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg, 8px); box-shadow: var(--shadow); padding: 24px; display: grid; gap: 0; }
-.mode-pick[hidden] { display: none; }
-.mode-pick:not([hidden]) { animation: ct-pop .4s var(--ease); }
-#modeScrim { z-index: 30; }
-.mode-pick .pw-close { color: var(--ink-soft); }
-.mode-pick .pw-kicker { margin: 0 0 6px; padding-right: 40px; font-weight: 600; letter-spacing: .12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mode-pick h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; padding-right: 40px; text-wrap: balance; }
-.mp-options { display: grid; }
-.mp-sub { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
-.mp-sub[hidden], .mp-prog[hidden], .mp-how[hidden], .mp-next[hidden] { display: none; }
-/* Percurso a meio: percentagem, partes e uma barra com um segmento por parte (do tamanho da parte) */
-.mp-prog { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md, 8px); background: var(--bg); }
-.mp-prog-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.mp-pct b { font: 700 28px/1 var(--f-mono); letter-spacing: -.02em; color: var(--ink); }
-.mp-pct small { margin-left: 6px; font-size: 12px; color: var(--ink-soft); }
-.mp-count { font: 500 12px var(--f-mono); color: var(--ink-soft); white-space: nowrap; }
-.mp-segs { display: flex; gap: 3px; }
-.mp-segs i { flex: 1 1 0; min-width: 3px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); }
-.mp-segs i.on { background: var(--accent); }
-.mp-segs i.now { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
-.mp-next { margin-top: 12px; display: flex; justify-content: space-between; gap: 12px; font: 500 12px var(--f-mono); color: var(--ink-soft); }
-.mp-next b { color: var(--ink); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Música nova: o que vai acontecer, numa linha */
-.mp-how { margin: 20px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--r-md, 8px); overflow: hidden; }
-.mp-how li { padding: 12px; background: var(--bg); border-left: 1px solid var(--line); }
-.mp-how li:first-child { border-left: 0; }
-.mp-how b { display: block; margin-bottom: 4px; font: 600 10.5px var(--f-mono); letter-spacing: .1em; color: var(--accent-text); }
-.mp-how span { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ink-soft); }
-/* Ações: uma principal (Focus mode) e uma alternativa discreta */
-.mp-go { margin-top: 20px; width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 8px; border: 0; border-radius: var(--r-md, 8px);
-  background: var(--accent); color: #fff; font: inherit; text-align: left; cursor: pointer; transition: background-color .15s, transform .1s; }
-.mp-go:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
-.mp-go:active { transform: scale(.99); }
-.mp-go:focus-visible, .mp-alt:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.mp-led { width: 36px; height: 36px; flex: none; border-radius: 6px; background: rgb(0 0 0 / .22); display: grid; place-items: center; }
-.mp-led i { width: 10px; height: 10px; border-radius: 3px; background: #fff; animation: mp-led 2.4s ease-in-out infinite; }
-@keyframes mp-led { 50% { opacity: .35; } }
-.mp-go-t { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.2; }
-.mp-go-t small { display: flex; align-items: center; gap: 8px; font: 600 10px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: rgb(255 255 255 / .8); }
-.mp-go-t strong { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-go .i { width: 18px; height: 18px; flex: none; }
-.mp-badge { font: 600 9.5px var(--f-mono); font-style: normal; letter-spacing: .06em; padding: 1px 5px; border-radius: var(--r-tag, 4px); color: #fff; border: 1px solid rgb(255 255 255 / .55); }
-.mp-badge[hidden] { display: none; }
-.mp-alt { margin-top: 8px; width: 100%; min-height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-md, 8px); background: transparent; color: var(--ink-soft);
-  font: 500 13.5px var(--f-sans, inherit); cursor: pointer; transition: background-color .15s, color .15s; }
-.mp-alt:hover { color: var(--ink); background: var(--panel-2); }
-.mp-play { display: none; }
-/* Música nova (ainda sem Focus mode): texto num bloco escuro e um bloco vermelho com o ▶ à direita */
-.mp-go.fresh { min-height: 56px; padding: 0; gap: 0; align-items: stretch; overflow: hidden; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line-2); }
-.mp-go.fresh:hover { background: color-mix(in srgb, var(--ink) 6%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }
-.mp-go.fresh:hover .mp-play { background: color-mix(in srgb, var(--accent) 88%, #000); }
-.mp-go.fresh .mp-led, .mp-go.fresh .mp-arrow { display: none; }
-.mp-go.fresh .mp-go-t { align-content: center; padding: 0 16px; }
-.mp-go.fresh .mp-go-t small { color: var(--accent-text); }
-.mp-go.fresh .mp-badge { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }
-.mp-go.fresh .mp-play { display: grid; place-items: center; width: 56px; flex: none; background: var(--accent); color: #fff; transition: background-color .15s; }
-.mp-go.fresh .mp-play .i { width: 20px; height: 20px; fill: currentColor; stroke: none; }
-@media (max-width: 480px) {
-  .mode-pick { padding: 20px 16px 16px; }
-  .mode-pick h2 { font-size: 20px; }
-  .mp-how li { padding: 10px 8px; }
-  .mp-how span { font-size: 12px; }
-}
-/* Antes da pergunta: a música a ser dividida em secções (compassos colados → secções com nome) */
-.mode-pick.building .mp-options { display: none; }
-.mp-options.reveal { animation: ct-pop .45s var(--ease); }
-.mp-build { --tile: 16px; --p: 0; display: grid; gap: 14px; padding: 4px 0 2px; cursor: pointer; }
-.mp-build[hidden] { display: none; }
-/* Passos do processo: o atual pulsa, os feitos levam um visto */
-.mb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); }
-.mb-steps li { display: inline-flex; align-items: center; gap: 8px; opacity: .45; transition: opacity .3s, color .3s; }
-.mb-steps li.active, .mb-steps li.done { opacity: 1; }
-.mb-steps li.active { color: var(--ink); font-weight: 600; }
-.mb-steps b { position: relative; width: 16px; height: 16px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); transition: background-color .3s, box-shadow .3s; }
-.mb-steps li.active b { box-shadow: inset 0 0 0 1.5px var(--accent); animation: mb-pulse 1.2s ease-out infinite; }
-.mb-steps li.active b::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); }
-.mb-steps li.done b { background: var(--accent); box-shadow: none; }
-.mb-steps li.done b::after { content: ""; position: absolute; left: 5.5px; top: 3px; width: 3.5px; height: 7px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; rotate: 45deg; animation: ct-fade .25s; }
-@keyframes mb-pulse { 0% { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 7px transparent; } }
-/* A música: compassos colados → marcas de início → secções separadas com nome */
-.mb-stage { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 3px; min-height: calc(var(--tile) + 30px); padding: 12px; border-radius: 12px;
-  background: color-mix(in srgb, var(--ink) 4%, var(--bg)); box-shadow: inset 0 0 0 1px var(--line); transition: gap .5s var(--ease); }
-.mp-build.split .mb-stage { gap: 12px 10px; }
-.mb-sec { position: relative; display: flex; flex-direction: column; gap: 0; min-width: 0; border-radius: 8px;
-  transition: gap .5s var(--ease), padding .5s var(--ease), background-color .5s, box-shadow .5s; transition-delay: var(--d); }
-.mb-sec::before { content: ""; position: absolute; left: -2.5px; bottom: 0; width: 2px; height: calc(var(--tile) + 8px); border-radius: 2px; background: var(--accent);
-  box-shadow: 0 0 8px var(--accent); scale: 1 0; transform-origin: bottom; opacity: 0; transition: scale .35s var(--ease), opacity .35s; }
-.mb-sec.cut::before { scale: 1 1; opacity: 1; }
-.mb-sec.cut .mb-bars i:first-child { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mp-build.split .mb-sec::before { opacity: 0; }
-.mp-build.split .mb-sec .mb-bars i:first-child { outline-color: transparent; transition: outline-color .4s; }
-.mb-name { display: flex; align-items: baseline; gap: 6px; width: 0; min-width: 100%; max-height: 0; opacity: 0; translate: 0 4px; overflow: hidden; white-space: nowrap;
-  transition: max-height .45s var(--ease), opacity .45s, translate .45s var(--ease); transition-delay: var(--d); }
-.mb-name strong { font: 600 12px/1.3 var(--f-sans, inherit); color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
-.mb-name small { font: 500 10.5px/1.3 var(--f-mono); color: var(--ink-soft); }
-.mb-bars { display: flex; flex-wrap: wrap; gap: 3px; }
-.mb-bars i { width: var(--tile); height: var(--tile); border-radius: 3px; background: var(--nc, var(--panel-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
-  animation: mb-tile .45s var(--ease) both; }
-.mp-build.split .mb-sec { gap: 6px; padding: 8px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-2), 0 6px 18px -12px rgb(0 0 0 / .5); }
-.mp-build.split .mb-name { width: auto; max-height: 18px; opacity: 1; translate: 0 0; }
-.mp-build.ready .mb-sec { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--line-2)), 0 6px 18px -12px rgb(0 0 0 / .5); }
-@keyframes mb-tile { 0% { opacity: 0; scale: .4; } 55% { opacity: 1; scale: 1.12; filter: brightness(1.25); } 100% { scale: 1; } }
-/* Contador e progresso */
-.mb-foot { display: flex; align-items: center; gap: 12px; }
-.mb-count { flex: none; min-width: 0; font: 500 12.5px var(--f-mono); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.mp-build.ready .mb-count { color: var(--accent-text); font-weight: 600; flex: 1 1 auto; }
-.mb-prog { flex: 1 1 auto; height: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.mp-build.ready .mb-prog { display: none; }
-.mb-prog i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; scale: var(--p) 1; }
-@media (max-width: 600px) { .mb-steps { gap: 6px 12px; font-size: 12px; } .mb-stage { padding: 10px; } }
-.mp-skip { justify-self: end; margin-top: -6px; padding: 4px 8px; font: 500 12px var(--f-sans, inherit); color: var(--ink-soft); background: none; border: 0; border-radius: 6px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.mp-skip[hidden] { display: none; }
-.mp-skip:hover { color: var(--ink); }
-.mp-skip.go { padding: 7px 14px; font-weight: 600; color: var(--accent-ink); background: var(--accent); text-decoration: none; border-radius: var(--r-pill, 999px); animation: ct-pop .35s var(--ease); }
-.mp-skip.go:hover { color: var(--accent-ink); filter: brightness(1.08); }
-@media (prefers-reduced-motion: reduce) { .mode-pick, .mp-options.reveal, .mp-led i, .mb-bars i, .mb-steps b { animation: none !important; } .mb-stage, .mb-sec, .mb-sec::before, .mb-name { transition: none; } }
 
 /* ---------- Compasso expandido: técnicas e dinâmicas ---------- */
 /* Etiqueta da técnica colada à nota (H, P, ↑ full, /, PM…) */
@@ -1314,7 +976,7 @@ body.learning .learn-cta { display: none; }
 }
 
 /* ---------- Telemóvel: mais espaço para a tablatura ----------
-   Topo numa só linha (só ícones), destaque do Tile by Tile numa faixa fina,
+   Topo numa só linha (só ícones),
    seletor Tab/Chart mais baixo e a tablatura de ponta a ponta. */
 @media (max-width: 600px) {
   .top { flex-wrap: nowrap; gap: 8px; padding-block: 8px; }
@@ -1332,16 +994,14 @@ body.learning .learn-cta { display: none; }
 
 
 
-  body:not(.learning) .tabpanel { margin-inline: -16px; border-radius: 0; border-inline: 0; padding: 6px 0 2px; }
+  .tabpanel { margin-inline: -16px; border-radius: 0; border-inline: 0; padding: 6px 0 2px; }
   .tabpanel .panel-head { padding: 0 16px; margin-bottom: 0; min-height: 24px; }
 }
 
-/* Telemóvel deitado: pouca altura, por isso o destaque do Tile by Tile sai
-   (o botão continua no topo do esquema) e a tablatura fica de ponta a ponta */
+/* Telemóvel deitado: pouca altura, por isso a tablatura fica de ponta a ponta */
 @media (max-height: 500px) and (orientation: landscape) {
-  .learn-cta { display: none; }
   .content { padding-top: 6px; }
-  body:not(.learning) .tabpanel { margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); border-radius: 0; border-inline: 0; padding: 2px 0; }
+  .tabpanel { margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); border-radius: 0; border-inline: 0; padding: 2px 0; }
 }
 
 /* ---------- Site de tabs: a página inicial é o player ----------
@@ -1391,37 +1051,7 @@ body.learning .learn-cta { display: none; }
 .song-head .track-pick { height: var(--h-ctl-lg); padding-left: 14px; font-size: 14px; }
 .song-head .track-pick select { font-size: 14px; font-weight: 600; max-width: 240px; }
 .track-pick[hidden] { display: none; }
-/* Tile by Tile ("Focus mode"): o botão principal da página, para quem perde o foco ao aprender. Plano, vermelho sólido,
-   com um "LED" que pulsa devagar. Um "?" ao lado explica os 3 passos. */
-.learn-go-wrap { position: relative; display: flex; align-items: center; gap: 8px; }
-.learn-go { display: flex; align-items: center; gap: 14px; height: var(--h-ctl-xl); padding: 0 18px 0 8px; border: 0; border-radius: var(--r-pill); text-align: left;
-  background: var(--accent); color: var(--accent-ink); transition: background-color .15s; }
-.learn-go:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
-.learn-go:active:not(:disabled) { transform: scale(.98); }
-.lg-ring { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: rgba(0, 0, 0, .22); }
-.lg-ring b { width: 12px; height: 12px; border-radius: 3px; background: #fff; animation: lg-led 2.4s ease-in-out infinite; }
-@keyframes lg-led { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .lg-ring b { animation: none; } }
-.lg-text { display: grid; gap: 1px; min-width: 0; }
-.lg-badge { font: 600 10px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
-.lg-text strong { font-size: 15px; font-weight: 700; line-height: 1.25; }
-.lg-arrow { width: 16px; height: 16px; margin-left: 6px; opacity: .9; }
-.lg-help { width: var(--h-ctl-xl); height: var(--h-ctl-xl); border-radius: var(--r-pill); font-size: 16px; font-weight: 700; }
-.lg-pop { position: absolute; z-index: 12; right: 0; top: calc(100% + 10px); width: min(380px, calc(100vw - 32px)); padding: 18px 20px; border-radius: var(--r-card);
-  background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); color: var(--ink); }
-.lg-pop[hidden] { display: none; }
-.lg-kicker { margin: 0 0 4px; font: 700 11px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-text); }
-.lg-title { margin: 0 0 14px; font-size: 15px; font-weight: 700; line-height: 1.35; }
-.lg-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; font-size: 13.5px; color: var(--ink-soft); }
-.lg-steps li { display: flex; gap: 10px; }
-.lg-steps b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; }
-.lg-steps strong { color: var(--ink); }
-.lg-end { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
-body.learning .learn-go-wrap { display: none; }
-/* O botão de abrir ficheiro, no topo, passa a secundário: o destaque da página é o Tile by Tile */
 .load-btn input { display: none; }
-/* A faixa do Tile by Tile deu lugar ao botão "Learn it without the tab", junto ao título */
-.learn-cta { display: none !important; }
 
 /* Tab primeiro (à esquerda, larga); os acordes numa coluna estreita à direita */
 @media (min-width: 1101px) {
@@ -1454,8 +1084,6 @@ body.learning .learn-go-wrap { display: none; }
   .song-head .track-pick { flex: 1 1 100%; min-width: 0; padding: 0 30px 0 14px; }
   .song-head .track-pick::after { display: block; }
   .song-head .track-pick select { position: static; opacity: 1; width: 100%; height: auto; max-width: none; font-size: 16px; text-overflow: ellipsis; }
-  .learn-go-wrap { flex: 1 1 100%; }
-  .learn-go { flex: 1; min-height: 56px; }
   .load-btn span { display: none; }
   .load-btn { width: 44px; padding: 0; justify-content: center; }
   .top { flex-wrap: nowrap; }
@@ -1486,19 +1114,9 @@ body.learning .learn-go-wrap { display: none; }
 /* ---------- Acabamentos ---------- */
 /* O cursor da tab "multiplica" com o papel: o texto por baixo (INTRO, Moderate, f) continua legível */
 :root[data-theme="light"] .tabpanel .at-cursors { mix-blend-mode: multiply; }
-/* O botão "Tile by Tile" no cabeçalho dos acordes repetia o botão grande junto ao título */
-.chartcol .learn-btn { display: none; }
 @media (max-width: 600px) {
   /* A linha da música (compassos, bpm, afinação) passa à linha seguinte em vez de ficar cortada */
   #songMeta { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.5; }
-  /* Tile by Tile mais compacto, para a tab aparecer mais cedo no ecrã */
-  .learn-go { height: 48px; padding: 0 14px 0 6px; gap: 12px; }
-  .lg-ring { width: 36px; height: 36px; }
-  .lg-badge { font-size: 9px; }
-  .lg-text strong { font-size: 15px; }
-  .lg-text small { font-size: 11.5px; }
-  .lg-help { width: 48px; height: 48px; flex: none; }
-  .lg-arrow { display: none; }
   /* Premium também no topo do telemóvel (só o ícone, e só para quem ainda não o tem) */
   .top-actions { gap: 6px; }
   .top-actions > .btn { width: 40px; height: 40px; padding: 0; justify-content: center; flex: none; }
@@ -1522,7 +1140,7 @@ body.learning .learn-go-wrap { display: none; }
 /* Cabeçalho da música: uma linha de 1 px separa-o da tab */
 .song-head { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
 .tab-kind { padding: 3px 8px; border-radius: var(--r-tag); background: transparent; font-size: 11px; letter-spacing: .1em; }
-#songMeta .sample, .pill, .lib-now, .lib-learn, .bm-subname, .plan-badge { border-radius: var(--r-tag); }
+#songMeta .sample, .pill, .lib-now, .bm-subname, .plan-badge { border-radius: var(--r-tag); }
 .song-head .track-pick { background: var(--panel); }
 
 /* Painéis: cabeçalho com rótulo em mono, separado do conteúdo por uma linha */
@@ -1559,11 +1177,63 @@ body.learning .learn-go-wrap { display: none; }
 /* Barra do compasso e avisos: retângulos, sem pílulas */
 .barbar { border-radius: var(--r-pill); }
 .tour-spot { border-radius: var(--r-pill); }
-.tour-card, .acc-card, .lo-count { border-radius: var(--r-card); }
+.tour-card, .acc-card { border-radius: var(--r-card); }
 .set-premium-icon { border-radius: var(--r-sm); }
 
-/* Tile by Tile: quadrados mais retos; o compasso a tocar marcado por dentro, sem crescer */
+/* Esquema: quadrados mais retos; o compasso a tocar marcado por dentro, sem crescer */
 .bar.playing { transform: none; }
 .chart.colored .bar[data-pc].playing { box-shadow: inset 0 0 0 2px var(--ink-strong); }
 :root[data-theme="light"] .chart.colored .bar[data-pc].playing { box-shadow: inset 0 0 0 2px #121212; }
 .section { border-radius: var(--r-pill); }
+
+/* ---------- Learning mode (opcional): a música secção a secção, na própria tab ----------
+   Interruptor no cabeçalho da tab; ligado, um painel por cima da tab com o passo de agora,
+   e os compassos das outras secções esbatidos por um véu (por cima do desenho do alphaTab). */
+.lm-toggle { display: inline-flex; align-items: center; gap: 9px; height: var(--h-ctl-sm); padding: 0 12px 0 8px; border-radius: var(--r-pill);
+  border: 1px solid var(--line-2); background: transparent; color: var(--ink-soft); font: 600 12.5px var(--f-body); white-space: nowrap; cursor: pointer; }
+.lm-toggle:hover { color: var(--ink); border-color: var(--hover-line); }
+.lm-switch { position: relative; width: 32px; height: 18px; flex: none; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line-2); box-sizing: border-box; transition: background-color .15s, border-color .15s; }
+.lm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-soft); transition: left .18s var(--ease, ease), background-color .15s; }
+.lm-toggle[aria-checked="true"] { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.lm-toggle[aria-checked="true"] .lm-switch { background: var(--accent); border-color: var(--accent); }
+.lm-toggle[aria-checked="true"] .lm-switch::after { left: 16px; background: var(--accent-ink); }
+.lm-panel { margin: 0 0 12px; padding: 14px 16px; border-radius: var(--r-card); display: grid; gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line-2));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, var(--panel)), color-mix(in srgb, var(--accent) 2%, var(--panel))); }
+.lm-panel[hidden] { display: none; }
+.lm-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.lm-step { font: 600 11px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); }
+.lm-name { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; color: var(--ink-strong); }
+.lm-bars { font: 500 12px var(--f-mono); color: var(--ink-soft); }
+.lm-pct { margin-left: auto; font: 600 13px var(--f-mono); color: var(--ink-soft); }
+.lm-pct.done { color: var(--accent-text); }
+.lm-tip { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); max-width: 80ch; }
+.lm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lm-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 10px; border-radius: var(--r-pill);
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink-soft); font: 500 12px var(--f-body); }
+button.lm-chip { cursor: pointer; }
+button.lm-chip:disabled { cursor: default; opacity: 1; }
+.lm-led { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none; }
+.lm-loop.off { border-color: var(--accent); color: var(--ink); }
+.lm-loop.off .lm-led { background: var(--line-2); box-shadow: none; }
+.lm-ramp { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.lm-ramp-label { font-size: 12px; color: var(--ink-soft); margin-right: 4px; }
+.lm-ramp-btn { min-width: 52px; height: 28px; padding: 0 8px; border-radius: var(--r-pill); border: 1px solid var(--line-2); background: transparent; color: var(--ink-soft); font: 600 12px var(--f-mono); cursor: pointer; }
+.lm-ramp-btn:hover { color: var(--ink); }
+.lm-ramp-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.lm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lm-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
+.lm-gap { flex: 1; }
+/* O véu: um retângulo por grupo de compassos fora do passo, com a cor do papel da tab */
+.lm-veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.lm-veil i { position: absolute; background: color-mix(in srgb, var(--panel) 72%, transparent); }
+body:not(.lm-on) .lm-veil { display: none; }
+@media (max-width: 600px) {
+  .lm-panel { margin: 0 12px 10px; padding: 12px; gap: 8px; }
+  .lm-name { font-size: 17px; }
+  .lm-tip { font-size: 13px; }
+  .lm-focus { display: none; }
+  .lm-ramp { margin-left: 0; }
+  .lm-gap { display: none; }
+  .lm-actions .btn { flex: 1 1 calc(50% - 4px); justify-content: center; }
+}

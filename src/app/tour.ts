@@ -13,7 +13,7 @@ export const TOUR_KEY = 'mapa:tour-visto';
 export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Welcome to ChordTile',
-    text: 'Load a Guitar Pro file and see the song split into sections and bars, with the chord of each bar in a colour. Then practise it part by part, with the tab following along. Here’s the tour in 1 minute.',
+    text: 'Load a Guitar Pro file and play it with the tab following along. Then practise it part by part, section by section. Here’s the tour in 1 minute.',
   },
   {
     title: 'Load your song',
@@ -31,9 +31,9 @@ export const TOUR_STEPS: TourStep[] = [
     targets: ['#trackPick:not([hidden])', '#tabKind'],
   },
   {
-    title: 'Tile by Tile',
-    text: 'The chords live in Tile by Tile: the song split into sections and bars, each square coloured by its note (C red, D orange, E yellow…). Learn it section by section, without the tab.',
-    targets: ['#learnGo', '#learnBtn'],
+    title: 'Learning mode',
+    text: 'Turn on Learning mode to learn the song one section at a time: each section becomes a step, on loop and slowed down, with the rest of the tab dimmed. Speed it up step by step until it’s mastered.',
+    targets: ['#lmToggle'],
   },
   {
     title: 'The tab follows along',

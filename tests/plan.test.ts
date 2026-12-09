@@ -40,7 +40,7 @@ describe('cadeados', () => {
     expect(access(GUEST, 'expand')).toBe('account');
     expect(access(FREE, 'tools')).toBe('ok');
     expect(access(FREE, 'notes')).toBe('ok');
-    // Gratuito: sem loop, play along, solo, Tile by Tile nem PDF
+    // Gratuito: sem loop, play along, solo, Learning mode nem PDF
     for (const f of ['loop', 'playalong', 'solo', 'learn', 'pdf'] as const) expect(access(FREE, f)).toBe('premium');
     for (const f of ['loop', 'playalong', 'solo', 'learn'] as const) { expect(access(PRO, f)).toBe('ok'); expect(access(GUEST, f)).toBe('account'); }
     expect(access(FREE, 'expand')).toBe('premium');

@@ -10,7 +10,7 @@ import { fitTabRows } from './app/tab-rows';
 import { DYNAMIC_NAMES, TECH_NAMES, barView, techLegend, type BarView } from './analysis/bar';
 import { Clicker, DEFAULT_METRO_SOUND, METRO_SOUNDS, isMetroSound, nextTickTime, type MetroSound } from './app/metronome';
 import { MetroInjector, type GridSource } from './app/metro-inject';
-import { stateAt, type GridEvent } from './app/metro-grid';
+import type { GridEvent } from './app/metro-grid';
 import { autoSub, beatInfo, countLabels, slotOf, type Sub } from './app/count';
 import { VisualDelay } from './app/sync';
 import { releaseAudio, unlockAudio } from './app/audio-unlock';
@@ -20,7 +20,7 @@ import { openAuthDialog } from './app/auth-ui';
 import { FREE_SONG_LIMIT, GUEST, access, canSaveSong, planLabel, planState, songLimit, type Feature, type PlanState } from './app/plan';
 import { OFFERS, checkoutUrl, paymentsEnabled } from './app/billing';
 import { addLoop, addTime, isMastered, progressText, type SongProgress } from './app/practice';
-import { buildSteps, byHeartPct, firstStepOf, isFinal, knownSections, restoreStep, runsGoal, savedLearnPct, unlockedStep, stepRange, stepSection, type LearnStep, type SavedLearn } from './app/learn-path';
+import { SPEED_RAMP, START_SPEED, markMastered, masteryPct, stepOfBar, stepTip } from './app/learning-mode';
 import { readLegacyData, readLegacySongs, relativeDay, wipeLegacy, type SongMeta } from './app/library';
 import { TAB_COLORS, applyTheme, currentTheme, savedTheme, type Theme } from './app/theme';
 import { attachAccount, detachAccount, flush, flushOnExit, isHydrated, mergeRemote, store } from './app/user-store';
@@ -88,6 +88,14 @@ const st: State = {
   loopSection: -1, loopBar: -1, tabSel: -1, selBar: -1, playingBar: -1, api: null, ready: false, syncMs: 0,
 };
 const score = () => st.score as Score;
+/** Learning mode (ver "Learning mode" mais abaixo): ligado só nesta sessão, um passo por secção da música. */
+const lm = {
+  on: false,
+  /** O passo atual = o índice da secção. */
+  step: 0,
+  /** O loop como estava antes de ligar o modo: volta a ficar assim ao desligar. */
+  before: { section: -1, bar: -1, looping: false },
+};
 const api = () => st.api as AlphaTab.AlphaTabApi;
 /** Correções do instrumento selecionado. */
 const ov = () => (st.overridesByTrack[st.viewTrack] ??= {});
@@ -123,12 +131,9 @@ function opts(): LabelOptions & { splitBars: boolean; useFileChords: boolean } {
 }
 
 // Altura do leitor flutuante (para margens e barras por cima dele)
-/** Altura da barra fixa em baixo (a do leitor, ou a do Tile by Tile no telemóvel). */
-const bottomBarH = () => Math.max($('dock').offsetHeight, $('learnDock').offsetHeight);
-{
-  const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', bottomBarH() + 'px'));
-  ro.observe($('dock')); ro.observe($('learnDock'));
-}
+/** Altura da barra fixa em baixo (a do leitor). */
+const bottomBarH = () => $('dock').offsetHeight;
+new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', bottomBarH() + 'px')).observe($('dock'));
 // Altura do cabeçalho (para o rodapé ficar no fundo do ecrã quando há pouca música)
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', document.querySelector<HTMLElement>('.top')!.offsetHeight + 'px')).observe(document.querySelector('.top')!);
 
@@ -157,10 +162,9 @@ function loadBytes(bytes: Uint8Array, name: string, isSample: boolean): boolean 
     return false;
   }
   showErr('');
-  // Ainda com a música anterior: sai do Tile by Tile, fecha o compasso expandido e guarda o progresso dela.
+  // Ainda com a música anterior: sai do Learning mode, fecha o compasso expandido e guarda o progresso dela.
   // (Feito depois de trocar, o esquema da música antiga era desenhado com os compassos da nova.)
-  if (learn.on) exitLearn(false);
-  closeModePick(false);
+  if (lm.on) { lm.on = false; lmUi(); }
   closeBarModal(); flushProgress(); practice.dirty = false;
   st.score = s; st.isSample = isSample;
   st.fileKey = (s.title || name) + '|' + (s.artist || '') + '|' + s.masterBars.length;
@@ -169,7 +173,7 @@ function loadBytes(bytes: Uint8Array, name: string, isSample: boolean): boolean 
   restoreSong(storage.get<SavedSong>('mapa:' + st.fileKey));
 
   practice.progress = storage.get<SongProgress>('mapa:progress:' + st.fileKey) ?? {}; practice.lastTick = -1; practice.lastAt = 0;
-  renderInfo(name); renderTrackControls(); detect(); renderChart(); renderTab(); updateNow(-1, 0); updateLearnCta();
+  renderInfo(name); renderTrackControls(); detect(); renderChart(); renderTab(); updateNow(-1, 0);
   return true;
 }
 /** Aplica à música aberta o que está guardado para ela (secções, correções, notas, instrumento). */
@@ -341,6 +345,7 @@ function renderChart() {
   markPlaying(st.playingBar, false);
   if (st.playingBar >= 0) updateNow(st.playingBar, 0);
   renderProgress(); applyLocks();
+  lmRender();
 }
 
 function barCell(i: number) {
@@ -535,7 +540,7 @@ $('closeSettings').addEventListener('click', () => openSettings(false));
 $('scrim').addEventListener('click', () => { openSettings(false, false); openLibrary(false); });
 input('optColors').addEventListener('change', renderChart);
 ['optMinor', 'optSplit', 'optFileChords', 'optNames', 'optAcc'].forEach(id => $(id).addEventListener('change', () => { detect(); renderChart(); }));
-select('perRow').addEventListener('change', () => { st.perRow = +select('perRow').value; save(); renderChart(); if (learn.on) renderLearnPath(learnSteps(), learn.step); });
+select('perRow').addEventListener('change', () => { st.perRow = +select('perRow').value; save(); renderChart(); });
 select('tabPerRow').addEventListener('change', () => {
   tabPerRow = +select('tabPerRow').value; storage.set('mapa:tabPerRow', tabPerRow);
   if (st.api) { Object.assign(st.api.settings.display, tabLayout()); st.api.updateSettings(); fitRows(); st.api.render(); }
@@ -593,7 +598,6 @@ function openBarModal(i: number) {
   if (!st.score || !gateOk('expand')) return;
   // A música a tocar seguida não continua por trás da janela (aqui estuda-se um compasso); um loop de compasso continua.
   if (st.api?.playerState === PLAYING && st.loopBar < 0) st.api.pause();
-  if (learn.on) { cancelLearnCount(); hideLearnDone(); } // a contagem do passo não arranca a música por trás da janela
   modal.open = true;
   syncModalToggles();
   $('barModal').hidden = false; $('bmScrim').hidden = false;
@@ -610,10 +614,8 @@ function closeBarModal() {
     st.api?.pause(); clearLoop();
     if (st.ready) setStatus('Paused');
   }
-  // Tile by Tile: o leitor volta a ficar com o trecho do passo (o loop do compasso tinha-o substituído),
-  // parado no início, com as voltas já feitas como estavam.
-  const step = learn.on ? learnSteps()[learn.step] : null;
-  if (step) { const [from, to] = stepRange(step); setLearnLoop(from, to); syncLearnPlay(); }
+  // Learning mode: o loop volta a ser o da secção do passo (o loop do compasso tinha-o substituído)
+  if (lm.on && st.loopSection !== lm.step) lmLoop(false);
   if (st.tabSel >= 0) placeTabSel();
 }
 function setModalBar(i: number) {
@@ -870,20 +872,17 @@ function initApi() {
     $('status').textContent = 'Ready to play';
     a.playbackSpeed = +select('speed').value / 100;
     setupInjector(a);
-    if (learn.on) showLearnStep();
+    if (lm.on) lmLoop(true);
     applyMetronome(); void clicker.load(metro.sound);
     applyMute();
   });
   a.renderStarted.on(() => ($('tabLoading').hidden = false));
   a.renderFinished.on(() => {
     $('tabLoading').hidden = true; if (st.tabSel >= 0 && !modal.open) placeTabSel();
+    if (lm.on) placeVeil();
     // Ao mudar para a vista da tablatura (telemóvel), mostra logo o compasso onde está
     if (pendingScroll && st.playingBar >= 0) { pendingScroll = false; requestAnimationFrame(() => scrollTabToBar(st.playingBar, false)); }
   });
-  // Tile by Tile: o trecho toca uma vez e pára; no fim conta-se a volta e vem a contagem (ou o fim do passo)
-  // (O loop de um compasso expandido também "acaba" a cada volta: essas não são voltas do passo. Contá-las
-  // fazia vir a contagem e tocar a secção inteira com a janela de um só compasso ainda aberta.)
-  a.playerFinished.on(() => { if (learn.on && !modal.open && st.loopBar < 0) learnRunEnded(); });
   a.playerStateChanged.on(e => {
     const playing = e.state === PLAYING;
     if (!playing) { delay.clear(); releaseAudio(); practice.lastAt = 0; flushProgress(); }
@@ -892,25 +891,24 @@ function initApi() {
     if (!playing && e.stopped) showStopped();
     // Contagem inicial: os primeiros avisos do metrónomo (um compasso) são a contagem
     metro.last = null;
-    metro.countInLeft = playing && !learn.on && $('countBtn').getAttribute('aria-pressed') === 'true' ? curNumerator() : 0;
+    metro.countInLeft = playing && $('countBtn').getAttribute('aria-pressed') === 'true' ? curNumerator() : 0;
     $('playIcon').innerHTML = playing ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
     $('playBtn').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     setStatus(playing ? 'Playing' : 'Paused');
-    syncModalPlay(); syncLearnPlay();
+    syncModalPlay();
     if (!playing && modal.open) clearModalHighlight();
   });
   a.midiEventsPlayedFilter = [at.midi.MidiEventType.AlphaTabMetronome];
   a.midiEventsPlayed.on(e => { for (const m of e.events) if ((m as AlphaTab.midi.AlphaTabMetronomeEvent).isMetronome) onMetronome(m as AlphaTab.midi.AlphaTabMetronomeEvent); });
   // O quadrado a tocar e a barra de progresso seguem a posição do próprio leitor (o tempo da música),
-  // e não o cursor da tablatura: assim acompanham sempre, mesmo com a tablatura escondida ou só com uma secção
-  // desenhada (Tile by Tile), onde o alphaTab não avisa da mudança de tempo.
+  // e não o cursor da tablatura: assim acompanham sempre, mesmo com a tablatura escondida.
   a.playerPositionChanged.on(e => {
     if (a.playerState !== PLAYING) return;
     const tick = e.currentTick;
     delay.run(() => {
       const at = barAtTick(tick);
       if (!at) return;
-      if (at.i !== st.playingBar) { st.playingBar = at.i; markPlaying(at.i); followTab(at.i); }
+      if (at.i !== st.playingBar) { st.playingBar = at.i; markPlaying(at.i); followTab(at.i); lmFollow(at.i); }
       else ensurePlayingMark(at.i);
       updateNow(at.i, at.frac);
       trackPractice(at.i, tick);
@@ -932,7 +930,7 @@ function initApi() {
     st.playingBar = i; markPlaying(i); updateNow(i, 0);
   });
   // Ao largar, o alphaTab leva o leitor para a nota clicada e MUDA o trecho a tocar: tira-o (clique simples) ou
-  // troca-o pelo que se arrastou. O loop da secção/compasso e o passo do Tile by Tile ficavam desfeitos no leitor
+  // troca-o pelo que se arrastou. O loop da secção/compasso (e o do Learning mode) ficavam desfeitos no leitor
   // (a música seguia até ao fim) com o site ainda a dizer "looping". Aqui repõe-se o trecho do site; a posição
   // clicada mantém-se se estiver dentro dele.
   a.beatMouseUp.on(() => {
@@ -956,7 +954,7 @@ function initApi() {
       if (fitRows() || layoutChanged) a.render();
     }, 150);
   });
-  // Quando só a largura da tab muda (ao entrar e sair do Tile by Tile, ao abrir painéis), o alphaTab tenta um
+  // Quando só a largura da tab muda (ao abrir painéis), o alphaTab tenta um
   // redesenho rápido que reaproveita as linhas antigas. Esse atalho falha com um trecho da música (startBar > 1)
   // e as nossas quebras de linha ("Cannot read properties of undefined (reading 'lastMasterBarIndex')").
   // Por isso o evento dele não chega à tab (é travado aqui, na fase de captura) e fazemos um desenho completo.
@@ -999,8 +997,6 @@ function ensurePlayingMark(i: number) {
   const el = document.querySelector('.bar[data-bar="' + i + '"]');
   if (el && !el.classList.contains('playing')) markPlaying(i, false);
 }
-/** Muda o texto só se for diferente (não cria uma pintura nova sem necessidade). */
-function setText(el: HTMLElement, txt: string) { if (el.textContent !== txt) el.textContent = txt; }
 function setStatus(txt: string) {
   const s = $('status'); s.textContent = txt;
   const what = st.loopSection >= 0 ? st.sections[st.loopSection].name : st.loopBar >= 0 ? 'bar ' + (st.loopBar + 1) : '';
@@ -1061,8 +1057,7 @@ function applyMetronome() {
   const countOn = $('countBtn').getAttribute('aria-pressed') === 'true';
   st.api.metronomeVolume = 0;
   // A contagem inicial só acontece com volume > 0: fica quase muda e tocamos nós.
-  // No Tile by Tile a contagem é a do próprio passo (no meio do ecrã, antes de cada volta), por isso desliga-se aqui.
-  st.api.countInVolume = (countOn && !learn.on) || learn.audioCount ? 0.0001 : 0;
+  st.api.countInVolume = countOn ? 0.0001 : 0;
 }
 const curNumerator = () => {
   const i = Math.max(0, st.playingBar);
@@ -1105,9 +1100,8 @@ function setupInjector(a: AlphaTab.AlphaTabApi) {
     countInVolume: () => a.countInVolume,
     sound: () => metro.sound,
     metroOn: () => $('metroBtn').getAttribute('aria-pressed') === 'true',
-    countInOn: () => learn.audioCount || (!learn.on && $('countBtn').getAttribute('aria-pressed') === 'true'),
+    countInOn: () => $('countBtn').getAttribute('aria-pressed') === 'true',
     tick: () => a.tickPosition,
-    countInHeard: beats => { if (learn.audioCount && learn.counting) showLearnCount(beats); },
     samples: (sound, rate) => clicker.samples(sound, rate),
     resync: () => { a.tickPosition = a.tickPosition; },
   });
@@ -1157,7 +1151,7 @@ function barsRange(first: number, last: number): TickRange {
 }
 interface TickRange { startTick: number; endTick: number }
 /**
- * O trecho que o site pediu ao leitor (loop de uma secção ou de um compasso, ou o passo do Tile by Tile);
+ * O trecho que o site pediu ao leitor (loop de uma secção ou de um compasso);
  * null = a música toda. Guarda-se aqui porque o alphaTab também mexe no trecho (cliques na tablatura).
  */
 let ownRange: TickRange | null = null;
@@ -1165,15 +1159,15 @@ function setRange(r: TickRange | null) {
   ownRange = r;
   if (st.api && st.ready) st.api.playbackRange = r ? ({ ...r } as AlphaTab.synth.PlaybackRange) : null;
 }
-/** Compassos [primeiro, último] a que o Tile by Tile limita o leitor no passo atual (null fora dele). */
-function learnBars(): [number, number] | null {
-  const step = learn.on ? learnSteps()[learn.step] : null;
-  if (!step) return null;
-  const [from, to] = stepRange(step);
-  return [st.sections[from].start, secEnd(to) - 1];
-}
 function leaveLoopIfOutside(i: number) {
-  if (learn.on) return; // o trecho do passo não se desfaz: goBar fica dentro dele
+  // Learning mode: ir para outra secção é ir para esse passo (o loop passa para lá); dentro da mesma secção,
+  // sair do compasso em loop volta ao loop da secção.
+  if (lm.on) {
+    const k = secOf(i);
+    if (k !== lm.step) lmGo(k, false);
+    else if (st.loopBar >= 0 && i !== st.loopBar && !modal.open) { lmLoop(false); if (st.tabSel >= 0) placeTabSel(); }
+    return;
+  }
   const was = st.loopBar >= 0 || st.loopSection >= 0;
   if (st.loopBar >= 0 && i !== st.loopBar && !modal.open) { clearLoop(); if (st.tabSel >= 0) placeTabSel(); }
   if (st.loopSection >= 0) {
@@ -1187,8 +1181,7 @@ function leaveLoopIfOutside(i: number) {
 function goBar(i: number, fromChart = false) {
   if (!st.ready) return;
   practice.lastTick = -1;
-  const lim = learnBars() ?? [0, score().masterBars.length - 1];
-  i = Math.max(lim[0], Math.min(lim[1], i));
+  i = Math.max(0, Math.min(score().masterBars.length - 1, i));
   leaveLoopIfOutside(i);
   delay.clear();
   api().tickPosition = barTick(i);
@@ -1224,8 +1217,6 @@ function scrollTabToBar(i: number, smooth = true) {
       if (Math.abs(next - sc.scrollTop) > 1) sc.scrollTo({ top: next, behavior });
     }
   }
-  // No Tile by Tile sem a tab, a tab só aparece por cima (Peek): a página não se mexe
-  if (document.body.classList.contains('learn-tiles')) return;
   // A página: se mesmo assim o compasso não estiver na janela (painel fora do ecrã, ou telemóvel)
   if (top < vpTop || top + b.h > vpBot) window.scrollTo({ top: Math.max(0, scrollY + top - innerHeight / 3), behavior });
 }
@@ -1287,12 +1278,16 @@ $('prevBtn').addEventListener('click', () => goBar((st.playingBar < 0 ? 0 : st.p
 $('nextBtn').addEventListener('click', () => goBar((st.playingBar < 0 ? -1 : st.playingBar) + 1));
 select('speed').addEventListener('change', () => {
   const v = +select('speed').value;
-  select('bmSpeed').value = String(v); select('learnSpeed').value = String(v);
+  select('bmSpeed').value = String(v);
   if (st.api) st.api.playbackSpeed = v / 100;
   if (st.ready) setStatus(api().playerState === PLAYING ? 'Playing' : 'Paused');
+  lmRender();
 });
 $('loopBtn').addEventListener('click', () => {
-  const v = toggle('loopBtn'); api().isLooping = v;
+  const v = toggle('loopBtn');
+  // Learning mode: ligar o loop é repetir a secção do passo
+  if (v && lm.on) { lmLoop(false); return; }
+  api().isLooping = v;
   if (!v && (st.loopSection >= 0 || st.loopBar >= 0)) { clearLoop(); renderChart(); if (st.tabSel >= 0) placeTabSel(); }
   setStatus(api().playerState === PLAYING ? 'Playing' : 'Paused');
 });
@@ -1310,9 +1305,6 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape' && !$('paywall').hidden) { closePaywall(); return; }
-  // Durante a animação das secções, uma tecla salta para a pergunta (Esc continua a fechar = abrir a tab)
-  if (!$('modePick').hidden && building() && e.key !== 'Escape') { if (e.key !== 'Tab') { e.preventDefault(); endBuild(); } return; }
-  if (e.key === 'Escape' && !$('modePick').hidden) { e.preventDefault(); closeModePick(); return; }
   if (e.key === 'Escape' && !$('helpMenu').hidden) { openHelp(false); return; }
   if (e.key === 'Escape' && !$('settings').hidden) { openSettings(false); return; }
   if (e.key === 'Escape' && !$('library').hidden) { openLibrary(false); $('libraryBtn').focus(); return; }
@@ -1323,7 +1315,7 @@ addEventListener('keydown', e => {
   // (senão, depois de clicar em Play com o rato, as setas deixavam de funcionar).
   if (/^(BUTTON|A|SUMMARY)$/.test(t.tagName) && e.key === ' ') return;
   if (!st.ready) return;
-  if (e.key === ' ' && !modal.open) { e.preventDefault(); if (learn.on) $('learnPlay').click(); else api().playPause(); }
+  if (e.key === ' ' && !modal.open) { e.preventDefault(); api().playPause(); }
   if (modal.open) {
     if (e.key === ' ') { e.preventDefault(); $('bmPlay').click(); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); $('bmPrev').click(); }
@@ -1334,7 +1326,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') { e.preventDefault(); $('nextBtn').click(); }
 });
 
-// Vista: só a tablatura. O esquema de acordes aparece apenas no Tile by Tile.
+// Vista: só a tablatura (o esquema de acordes não se mostra; continua a servir o PDF).
 let pendingScroll = true;
 document.body.dataset.view = 'tab';
 document.body.dataset.desk = 'tab';
@@ -1381,7 +1373,6 @@ function openImported(bytes: Uint8Array, name: string): Promise<boolean> {
     if (!loadBytes(bytes, name, false)) return false;
     saveImported(bytes, name);
     openLibrary(false);
-    offerLearn();
     return true;
   });
 }
@@ -1439,17 +1430,10 @@ async function renderLibrary() {
     const t = document.createElement('span'); t.className = 'lib-title'; t.textContent = song.title;
     const m = document.createElement('span'); m.className = 'lib-meta';
     m.textContent = [song.artist, song.bars + ' bars', 'opened ' + relativeDay(song.openedAt)].filter(Boolean).join(' · ');
-    // Aberta no Tile by Tile: quanto da música já se sabe de cor
-    const pct = savedLearnPct(storage.get<SavedLearn>('mapa:learn:' + song.id));
-    if (pct !== null) {
-      const lp = document.createElement('span'); lp.className = 'lib-learn' + (pct === 100 ? ' done' : '');
-      lp.textContent = pct + '% learned'; lp.title = 'Tile by Tile: ' + pct + '% of the song with no tab';
-      m.prepend(lp);
-    }
     if (cur) { const now = document.createElement('span'); now.className = 'lib-now'; now.textContent = 'Open'; m.prepend(now); }
     txt.append(t, m); open.append(ic, txt);
     if (cur) open.setAttribute('aria-current', 'true');
-    open.addEventListener('click', () => openSaved(song.id, false, true));
+    open.addEventListener('click', () => openSaved(song.id));
     const del = document.createElement('button'); del.type = 'button'; del.className = 'lib-del'; del.innerHTML = ICON_TRASH;
     del.setAttribute('aria-label', 'Delete ' + song.title);
     del.addEventListener('click', () => {
@@ -1481,16 +1465,15 @@ async function renderLibrary() {
 }
 /**
  * Abre uma música da conta. `keepLibrary`: não fecha "My songs" (ao abrir a seguinte depois de apagar uma).
- * `ask`: foi a pessoa que a escolheu, por isso pergunta-se como a quer tocar (Tile by Tile ou só a tab).
  */
-async function openSaved(id: string, keepLibrary = false, ask = false) {
+async function openSaved(id: string, keepLibrary = false) {
   const turn = ++openTurn;
   let song: Awaited<ReturnType<typeof lib.get>> = null;
   try { song = await lib.get(id); } catch { toast('Couldn’t open the song. Check your connection and try again.'); return; }
   if (turn !== openTurn) return; // entretanto pediu-se outra música: essa é que fica
   if (!song) { toast('That song isn’t in your account any more.'); renderLibrary(); return; }
   st.api?.stop(); clearLoop();
-  if (loadBytes(song.bytes, song.fileName, false)) { lib.touch(id).catch(() => {}); if (!keepLibrary) openLibrary(false); if (ask) offerLearn(); }
+  if (loadBytes(song.bytes, song.fileName, false)) { lib.touch(id).catch(() => {}); if (!keepLibrary) openLibrary(false); }
 }
 /** Conta os pedidos de abrir uma música: se chegarem fora de ordem (rede), só o último pedido conta. */
 let openTurn = 0;
@@ -1580,7 +1563,7 @@ function retryPull(ms = 5000) {
 }
 /**
  * Volta a ler os dados da conta e aplica o que mudou noutro dispositivo (ou noutro separador): notas, secções,
- * instrumento, progresso, passo do Tile by Tile e preferências. O que foi alterado aqui e ainda não seguiu
+ * instrumento, progresso, secções e preferências. O que foi alterado aqui e ainda não seguiu
  * é enviado primeiro e nunca é substituído.
  */
 async function pullAccount(): Promise<boolean> {
@@ -1608,12 +1591,11 @@ const PREF_KEYS = ['mapa:theme', 'mapa:sync', 'mapa:tabPerRow', 'mapa:metroSound
 function applyRemote(changed: string[], first: boolean) {
   if (!changed.length) return;
   if (!first && changed.some(k => PREF_KEYS.includes(k))) applyPrefs();
-  if (changed.includes('mapa:learnCtaFolded')) setCtaFolded(storage.get<boolean>('mapa:learnCtaFolded') === true);
   if (!st.score || !st.fileKey) return;
-  // A música aberta. Não se mexe no ecrã a meio de uma coisa: Tile by Tile, compasso expandido ou a escrever.
-  const busy = learn.on || modal.open || !!(document.activeElement as HTMLElement | null)?.isContentEditable;
+  // A música aberta. Não se mexe no ecrã a meio de uma coisa: Learning mode, compasso expandido ou a escrever.
+  const busy = lm.on || modal.open || !!(document.activeElement as HTMLElement | null)?.isContentEditable;
   if (changed.includes('mapa:progress:' + st.fileKey) && !practice.dirty) {
-    practice.progress = storage.get<SongProgress>('mapa:progress:' + st.fileKey) ?? {}; renderProgress();
+    practice.progress = storage.get<SongProgress>('mapa:progress:' + st.fileKey) ?? {}; renderProgress(); lmRender();
   }
   if (changed.includes('mapa:' + st.fileKey) && !busy) {
     const playing = st.api?.playerState === PLAYING, track = st.viewTrack;
@@ -1624,7 +1606,6 @@ function applyRemote(changed: string[], first: boolean) {
     if (st.viewTrack !== track) renderTab();
     if (st.selBar >= 0) selectBar(st.selBar);
   }
-  if ((changed.includes('mapa:learn:' + st.fileKey) || changed.includes('mapa:' + st.fileKey)) && !learn.on) updateLearnCta();
 }
 /** A página vai fechar (ou ficar em segundo plano): o que ainda não seguiu vai já, num pedido que o browser acaba mesmo depois de ela fechar. */
 function saveOnExit() {
@@ -1687,7 +1668,7 @@ if (!cloudEnabled) { $('accountBtn').hidden = true; queueMicrotask(() => setPlan
 // ---------- Cadeados (sem conta / conta grátis / Premium) ----------
 const GATE_NAMES: Record<Feature, string> = {
   tools: 'Speed, the metronome and the count-in', notes: 'Notes on the bars', loop: 'Loop', playalong: 'Play along',
-  solo: 'Solo', learn: 'Tile by Tile', expand: 'Expanding a bar', pdf: 'The PDF chart', progress: 'Progress per section',
+  solo: 'Solo', learn: 'Learning mode', expand: 'Expanding a bar', pdf: 'The PDF chart', progress: 'Progress per section',
   sync: 'Keeping songs in your account',
 };
 /** Pode usar a função? Se não, pede conta (sem conta) ou mostra o Premium (conta grátis). */
@@ -1715,7 +1696,6 @@ function applyLocks() {
   });
   select('speed').disabled = access(plan, 'tools') !== 'ok';
   select('bmSpeed').disabled = select('speed').disabled;
-  select('learnSpeed').disabled = select('speed').disabled;
 }
 
 // ---------- Plano (Free / Premium) ----------
@@ -1726,7 +1706,7 @@ function setPlan(p: PlanState) {
   const btn = $('premiumBtn');
   btn.classList.toggle('on', p.premium);
   $('setPremiumText').textContent = p.premium ? planLabel(p) : 'Go Premium';
-  $('setPremiumSub').textContent = p.premium ? 'All features unlocked. Thank you!' : 'Try 15 days free: loop, Tile by Tile, every bar up close and more';
+  $('setPremiumSub').textContent = p.premium ? 'All features unlocked. Thank you!' : 'Try 15 days free: loop, learning mode, every bar up close and more';
   $('premiumBtnText').textContent = p.kind === 'trial' ? planLabel(p).replace('Premium trial · ', 'Trial · ') : p.premium ? 'Premium' : 'Go Premium';
   if (was !== p.premium) { renderProgress(); renderLibrary(); }
   updateSyncRow(); applyLocks(); updateWelcome();
@@ -1751,9 +1731,9 @@ async function renderLibLimit(count: number) {
 // ---------- Janela do Premium ----------
 type PaywallReason = 'upgrade' | 'library' | 'sync' | 'progress' | 'expand' | 'pdf' | 'loop' | 'playalong' | 'solo' | 'learn';
 const PAYWALL_COPY: Record<PaywallReason, [string, string]> = {
-  upgrade: ['Practise like you mean it', 'Premium unlocks loop, Tile by Tile, play along, solo, every bar up close, PDF charts and unlimited songs.'],
+  upgrade: ['Practise like you mean it', 'Premium unlocks loop, learning mode, play along, solo, every bar up close, PDF charts and unlimited songs.'],
   loop: ['Loop the hard part', 'Premium loops the whole song, a section or a single bar, as many times as you need.'],
-  learn: ['Learn songs without the tab', 'Tile by Tile is Premium: learn each section with the tab, play it without, then join it to the ones before, until you play the whole song with no tab.'],
+  learn: ['Learn it one section at a time', 'Learning mode is Premium: each section of the song becomes a step, on loop and slowed down, with the rest of the tab dimmed, until you master the whole song.'],
   playalong: ['Play along with the band', 'Premium mutes your instrument so you play your part with the rest of the band.'],
   solo: ['Hear only your part', 'Premium plays your instrument alone, so you can hear exactly what to play.'],
   library: ['Keep all your songs', 'The free plan keeps ' + FREE_SONG_LIMIT + ' songs in your account. Premium keeps as many as you like.'],
@@ -1818,9 +1798,8 @@ function flushProgress() {
 /** Chamado a cada nota tocada: soma tempo à secção e deteta o fim de cada volta do loop. */
 function trackPractice(bar: number, tick: number) {
   const now = performance.now();
-  // Fim de uma volta: o leitor voltou atrás no loop (no Tile by Tile o loop pode juntar várias secções)
-  // (No Tile by Tile o trecho não fica em loop: cada volta acaba em playerFinished, ver learnRunEnded.)
-  const looping = !learn.on && (st.loopSection >= 0 || st.loopBar >= 0);
+  // Fim de uma volta: o leitor voltou atrás no loop
+  const looping = st.loopSection >= 0 || st.loopBar >= 0;
   const wrapped = looping && practice.lastTick >= 0 && tick < practice.lastTick;
   practice.lastTick = tick;
   if (st.isSample) return;
@@ -1837,7 +1816,7 @@ function onLoopDone() {
     const before = isMastered(practice.progress[start]);
     practice.progress = addLoop(practice.progress, start, speed); practice.dirty = true;
     if (plan.premium && !before && isMastered(practice.progress[start])) toast('“' + st.sections[st.loopSection].name + '” mastered!');
-    renderProgress();
+    renderProgress(); lmRender();
   }
 }
 function renderProgress() {
@@ -1918,671 +1897,156 @@ $('tourSkip').addEventListener('click', endTour);
 addEventListener('resize', () => { if (tour.open) placeTour(visibleTarget(TOUR_STEPS[tour.i])); });
 
 
-// ---------- Tile by Tile: aprender a música de cor, secção a secção ----------
-// O percurso (learn-path.ts): para cada secção, aprende-se com a tab (só a dessa secção, em loop), depois toca-se
-// de cor (só os quadrados) e, a partir da 2.ª, junta-se a tudo o que já se sabe (1 → 2, 1 → 3…) até à música toda.
-// Cada volta do loop conta; espreitar a tab ("Peek") faz com que essa volta não conte. O passo fica guardado por música.
-const LEARN_NAME = 'Tile by Tile';
-const learn = {
-  on: false, step: 0, runs: 0, peeked: false, peeking: false, lit: -1,
-  /** O passo mais avançado a que se pode ir: avança-se só depois de fazer as voltas do passo. */
-  reached: 0,
-  /** Até quantas voltas se toca antes de parar (o objetivo do passo, ou mais depois de "Repeat"). */
-  target: 0,
-  /** A contagem antes de uma volta (temporizadores), ou null. */
-  counting: null as number[] | null,
-  /** A contagem está a tocar no próprio áudio do leitor (a música entra logo a seguir, no tempo certo). */
-  audioCount: false,
-};
-const learnKey = () => 'mapa:learn:' + st.fileKey;
-const learnSteps = () => buildSteps(st.sections.length);
-const secBars = () => st.sections.map((s, k) => secEnd(k) - s.start);
-/** "Intro → Verse", ou "Intro → … → Chorus" quando são muitas. */
-function joinName(from: number, to: number) {
-  const names = st.sections.slice(from, to + 1).map(s => s.name);
-  return names.length > 3 ? names[0] + ' → … → ' + names[names.length - 1] : names.join(' → ');
-}
-function stepLabel(steps: LearnStep[], j: number) {
-  const s = steps[j];
-  if (isFinal(steps, j) && s.kind !== 'learn') return 'The whole song, no tab';
-  if (s.kind === 'learn') return st.sections[s.sec].name + ' with the tab';
-  if (s.kind === 'recall') return st.sections[s.sec].name + ' without the tab';
-  return joinName(s.from, s.to) + ', no tab';
-}
-function setLearnStyle(css: string) {
-  let el = document.getElementById('learnStyle');
-  if (!el) { el = document.createElement('style'); el.id = 'learnStyle'; document.head.append(el); }
-  el.textContent = css;
-}
-/** A tablatura só com os compassos das secções from…to (null = a música toda). */
-function setTabRange(from: number | null, to: number | null = from, draw = true) {
-  const a = st.api; if (!a) return;
-  const d = a.settings.display;
-  const start = from === null ? 1 : st.sections[from].start + 1;
-  const count = from === null || to === null ? -1 : secEnd(to) - st.sections[from].start;
-  if (d.startBar === start && d.barCount === count) return;
-  d.startBar = start; d.barCount = count;
-  a.updateSettings(); fitRows(); if (draw) a.render();
-}
-/**
- * O trecho das secções from…to, pronto a tocar (sem começar sozinho). Não fica em loop no leitor: cada volta
- * acaba e pára (playerFinished), e a seguinte só começa depois da contagem no meio do ecrã.
- */
-function setLearnLoop(from: number, to: number) {
-  if (!st.ready) return;
-  if (api().playerState === PLAYING) api().pause();
-  st.loopSection = from === to ? from : -1; st.loopBar = -1; practice.lastTick = -1;
-  const s = st.sections[from];
-  setRange(barsRange(s.start, secEnd(to) - 1));
-  api().isLooping = false; setPressed('loopBtn', true);
-  renderChart();
-  delay.clear();
-  api().tickPosition = barTick(s.start);
-  st.playingBar = s.start; markPlaying(s.start, false); updateNow(s.start, 0);
-}
-
-function enterLearn() {
-  if (!st.score || !gateOk('learn')) return;
-  learn.on = true;
-  const saved = storage.get<SavedLearn>(learnKey());
-  learn.step = restoreStep(saved, learnSteps(), st.sections.length);
-  learn.reached = unlockedStep(saved, learnSteps(), st.sections.length);
-  closeBarModal(); openLibrary(false); openSettings(false, false); $('barbar').hidden = true;
-  history.replaceState(null, '', location.pathname + '?learn' + location.hash);
-  showLearnStep(); applyMetronome();
-  scrollTo({ top: 0 });
-  // Na primeira vez, explica o método antes de começar
-  if (!storage.get<boolean>('mapa:learnIntroSeen')) openLearnIntro(true);
-}
-/** `redraw` false: a tablatura vai ser desenhada a seguir com outra música (dois desenhos seguidos atropelavam-se). */
-function exitLearn(redraw = true) {
-  if (!learn.on) return;
-  setPeek(false); closeLearnIntro(); setLearnMore(false); cancelLearnCount(); hideLearnDone();
-  learn.on = false;
-  document.body.classList.remove('learning', 'learn-tab', 'learn-tiles', 'learn-final');
-  $('learnPanel').hidden = true; setLearnStyle('');
-  if (st.api && api().playerState === PLAYING) api().pause();
-  // A tablatura volta a ter a música toda: ao acabar de a desenhar, mostra o compasso onde se ficou
-  pendingScroll = true;
-  setTabRange(null, null, redraw); clearLoop(); renderChart(); updateLearnCta(); applyMetronome();
-  history.replaceState(null, '', location.pathname + location.hash);
-}
-
-function saveLearn(steps: LearnStep[], i: number) {
-  storage.set(learnKey(), { v: 2, step: i, max: learn.reached, pct: byHeartPct(knownSections(steps, i), secBars()) } satisfies SavedLearn);
-}
-function goLearnStep(i: number) { learn.step = i; showLearnStep(); scrollTo({ top: 0, behavior: 'smooth' }); }
-const learnGoalMet = (steps: LearnStep[]) => learn.runs >= runsGoal(steps, learn.step);
-
-/**
- * O percurso: uma etiqueta por secção da música, por ordem. "✓" as que já se tocam sem a tab, cheia a de agora
- * (num passo de juntar, todas as que se tocam seguidas), as outras por fazer. Clicar salta para essa secção.
- */
-function renderLearnPath(steps: LearnStep[], i: number) {
-  const track = $('learnTrack'); track.innerHTML = '';
-  const cur = steps[i], met = learnGoalMet(steps);
-  const known = knownSections(steps, i, cur?.kind === 'recall' && met);
-  const [from, to] = cur ? stepRange(cur) : [-1, -1];
-  const here = cur ? stepSection(cur) : -1;
-  st.sections.forEach((sec, k) => {
-    const li = document.createElement('li');
-    li.className = 'lp-item' + (known[k] ? ' known' : '') + (k >= from && k <= to ? ' now' : '') + (k === learn.lit ? ' lit' : '');
-    const b = document.createElement('button'); b.type = 'button';
-    b.textContent = sec.name;
-    b.title = sec.name + (known[k] ? ': you can play it with no tab' : k === here ? ': learning now' : ': go to this section');
-    b.setAttribute('aria-label', sec.name + (known[k] ? ', no tab' : k === here ? ', learning now' : ''));
-    if (k === here) b.setAttribute('aria-current', 'step');
-    // Só se salta para secções já desbloqueadas (as voltas de cada passo têm de ser feitas)
-    const locked = firstStepOf(steps, k) > learn.reached;
-    if (locked) { b.disabled = true; b.title = sec.name + ': finish the steps before it first'; }
-    b.addEventListener('click', () => { if (k !== here && !locked) goLearnStep(firstStepOf(steps, k)); });
-    li.append(b); track.append(li);
-  });
-  $('learnPct').textContent = byHeartPct(known, secBars()) + '%';
-  learn.lit = -1;
-  track.querySelector<HTMLElement>('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
-}
-
-/** Nome curto de um passo dentro da sua secção (para a linha de passos). */
-function stepShort(steps: LearnStep[], j: number) {
-  const s = steps[j];
-  if (s.kind === 'learn') return 'With the tab';
-  if (s.kind === 'recall') return 'Without the tab';
-  if (isFinal(steps, j)) return 'The whole song';
-  return s.to - s.from === 1 ? 'Join it to ' + st.sections[s.from].name : 'Join it to the sections before';
-}
-/** Os passos da secção de agora: ✓ feito · o de agora destacado · os que faltam. */
-function renderLearnSteps(steps: LearnStep[], i: number) {
-  const list = $('learnSteps'); list.innerHTML = '';
-  const here = stepSection(steps[i]), met = learnGoalMet(steps);
-  let n = 0;
-  steps.forEach((s, j) => {
-    if (stepSection(s) !== here) return;
-    n++;
-    const done = j < i || (j === i && met);
-    const li = document.createElement('li');
-    li.className = done ? 'done' : j === i ? 'now' : '';
-    if (j === i) li.setAttribute('aria-current', 'step');
-    const num = document.createElement('b'); num.setAttribute('aria-hidden', 'true'); num.textContent = done ? '✓' : String(n);
-    const lab = document.createElement('span'); lab.textContent = stepShort(steps, j);
-    li.append(num, lab);
-    if (done) li.setAttribute('aria-label', lab.textContent + ', done');
-    list.append(li);
-  });
-}
-
-/** As voltas deste passo: ●●○ "2 of 3". Com as voltas todas feitas, o botão do passo seguinte acende-se. */
-function renderRuns() {
-  const steps = learnSteps(), step = steps[learn.step];
-  if (!step) return;
-  const goal = runsGoal(steps, learn.step), done = Math.min(learn.runs, goal), met = done >= goal;
-  const el = $('learnRuns'); el.innerHTML = '';
-  el.classList.toggle('met', met);
-  const pips = document.createElement('span'); pips.className = 'lr-pips'; pips.setAttribute('aria-hidden', 'true');
-  for (let j = 0; j < goal; j++) { const p = document.createElement('i'); if (j < done) { p.className = 'on'; p.textContent = '✓'; } pips.append(p); }
-  const cnt = document.createElement('strong'); cnt.className = 'lr-count';
-  cnt.textContent = met ? (learn.runs > goal ? 'Done · ' + learn.runs + ' runs' : 'Done!') : done + ' of ' + goal;
-  el.append(pips, cnt);
-  el.setAttribute('aria-label', (goal === 1 ? 'Run' : 'Runs') + ': ' + cnt.textContent);
-  // O botão de avançar só fica disponível depois das voltas (ou se o passo seguinte já foi desbloqueado antes)
-  const open = met || learn.step < learn.reached;
-  $('learnNext').classList.toggle('ready', met);
-  $<HTMLButtonElement>('learnNext').disabled = !open;
-  const left = goal - done;
-  $('learnNextKicker').textContent = met ? (isFinal(steps, learn.step) ? 'You did it!' : 'Nailed it · next step')
-    : open ? 'Next step' : 'Unlocks after ' + left + ' more run' + (left === 1 ? '' : 's');
-  renderLearnSteps(steps, learn.step);
-}
-
-/** Fim de uma volta (chamado pelo leitor). Devolve a mensagem de parabéns quando a volta completa o passo. */
-function learnLoopDone(): string {
-  const steps = learnSteps(), i = learn.step, step = steps[i];
-  if (!step) return '';
-  const peeked = learn.peeked;
-  learn.peeked = learn.peeking; // quem ainda está a espreitar já estraga a volta seguinte
-  if (step.kind !== 'learn' && peeked) { toast('You peeked at the tab, so that run doesn’t count. Go again!'); return ''; }
-  const goal = runsGoal(steps, i), before = learn.runs;
-  learn.runs++;
-  let msg = '';
-  if (before < goal && learn.runs >= goal) {
-    // Voltas feitas: o passo seguinte fica desbloqueado
-    if (!isFinal(steps, i) && learn.reached < i + 1) { learn.reached = i + 1; saveLearn(steps, i); }
-    const sec = st.sections[stepSection(step)];
-    if (step.kind === 'recall') {
-      learn.lit = step.sec;
-      const pct = byHeartPct(knownSections(steps, i, true), secBars());
-      msg = '“' + sec.name + '” is yours, no tab needed! ' + pct + '% of the song with no tab.';
-    } else if (isFinal(steps, i)) msg = 'The whole song, no tab. Amazing!';
-    else if (step.kind === 'join') msg = joinName(step.from, step.to) + ' in a row, no tab. Great!';
-    else msg = 'You’ve got “' + sec.name + '” with the tab. Now try it without.';
-    renderLearnPath(steps, i);
-  } else if (learn.runs < learn.target) toast(learn.runs < goal ? 'Run ' + learn.runs + ' of ' + goal + '. Keep going!' : 'Another clean run!');
-  renderRuns();
-  return msg;
-}
-
-/**
- * Contagem antes de cada volta: um compasso de tempos, ao andamento (e à velocidade) do início do trecho,
- * em números grandes no meio do ecrã e com o som do metrónomo. Depois toca o trecho desde onde está.
- *
- * A contagem toca dentro do próprio áudio do leitor (a contagem do alphaTab, com o som misturado na amostra
- * certa, ver app/metro-inject.ts): a música entra logo a seguir, exatamente no tempo 1. Os números aparecem
- * quando cada batida se ouve. Sem isso (o misturador não se instalou), usa-se o método antigo: cliques
- * agendados à parte e a música lançada no fim da contagem (pode entrar uns milissegundos atrasada).
- */
-function learnCountIn() {
-  const steps = learnSteps(), step = steps[learn.step];
-  if (!step || !st.ready || learn.counting) return;
-  hideLearnDone();
-  const [from, to] = stepRange(step);
-  const { startTick, endTick } = barsRange(st.sections[from].start, secEnd(to) - 1);
-  // O trecho do passo tem de estar no leitor (por segurança: sem ele a volta não acabava no fim da secção)
-  const cur = api().playbackRange;
-  if (!cur || cur.startTick !== startTick || cur.endTick !== endTick) { const pos = api().tickPosition; setRange({ startTick, endTick }); if (pos > startTick && pos < endTick) api().tickPosition = pos; }
-  api().isLooping = false;
-  // Volta nova (ou acabada): do início do trecho. Pausada a meio: continua de onde estava.
-  const pos = api().tickPosition;
-  if (pos <= startTick || pos >= endTick - 1) api().tickPosition = startTick;
-  const src = gridSource();
-  const { bpm, numerator, denominator } = src ? stateAt(src.events, api().tickPosition) : { bpm: score().tempo || 120, numerator: 4, denominator: 4 };
-  const beats = Math.max(1, Math.min(12, numerator));
-  const beatSec = (60 / Math.max(20, bpm)) * (4 / denominator) / (api().playbackSpeed || 1);
-  const goal = runsGoal(steps, learn.step), run = learn.runs + 1;
-  $('loCountLab').textContent = goal === 1 ? 'Get ready' : run <= goal ? 'Run ' + run + ' of ' + goal : 'Run ' + run;
-  $('loNum').textContent = '';
-  $('learnOverlay').hidden = false; $('loCount').hidden = false;
-  clicker.ensure();
-  if (injector?.active) {
-    learn.audioCount = true; applyMetronome();
-    practice.lastTick = -1;
-    // Se o som não arrancar (sem áudio), a contagem não fica presa no ecrã
-    learn.counting = [window.setTimeout(endLearnCount, (beats * beatSec + 2) * 1000)];
-    // Depois do fim de uma volta, o leitor ainda está a parar: o play vai na volta seguinte do ciclo
-    learn.counting.push(window.setTimeout(() => { if (learn.audioCount) api().play(); }, 0));
-    syncLearnPlay();
-    return;
-  }
-  const sound: MetroSound = metro.sound;
-  const lead = 0.12, t0 = clicker.now() + lead;
-  const timers: number[] = [];
-  for (let b = 0; b < beats; b++) {
-    clicker.tick(sound, b, t0 + b * beatSec, beatSec);
-    timers.push(window.setTimeout(() => showLearnBeat(b), (lead + b * beatSec) * 1000));
-  }
-  timers.push(window.setTimeout(() => {
-    learn.counting = null; $('loCount').hidden = true; $('learnOverlay').hidden = true;
-    practice.lastTick = -1;
-    api().play();
-  }, (lead + beats * beatSec) * 1000));
-  learn.counting = timers;
-  syncLearnPlay();
-}
-function showLearnBeat(b: number) {
-  const n = $('loNum'); n.textContent = String(b + 1);
-  n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop');
-}
-/** A contagem no áudio do leitor já se ouve: cada número aparece com a sua batida; no tempo 1 da música, sai do ecrã. */
-function showLearnCount(beats: { at: number; count: number }[]) {
-  if (!beats.length || !learn.counting) return;
-  const now = performance.now(), last = beats[beats.length - 1], beatMs = beats.length > 1 ? last.at - beats[beats.length - 2].at : 600;
-  learn.counting.forEach(t => clearTimeout(t));
-  learn.counting = beats.map(b => window.setTimeout(() => showLearnBeat(b.count), Math.max(0, b.at - now)));
-  learn.counting.push(window.setTimeout(endLearnCount, Math.max(0, last.at + beatMs - now)));
-}
-/** Fim da contagem no áudio do leitor: a música está a entrar. */
-function endLearnCount() {
-  if (!learn.audioCount) return;
-  learn.counting?.forEach(t => clearTimeout(t));
-  learn.counting = null; learn.audioCount = false; applyMetronome();
-  $('loCount').hidden = true; if ($('loDone').hidden) $('learnOverlay').hidden = true;
-  syncLearnPlay();
-}
-function cancelLearnCount() {
-  if (!learn.counting) return;
-  learn.counting.forEach(t => clearTimeout(t)); learn.counting = null;
-  // A contagem já estava a tocar no leitor: pára-o (a música ainda não começou, fica no início do trecho)
-  if (learn.audioCount) { learn.audioCount = false; applyMetronome(); if (api().playerState === PLAYING) api().pause(); }
-  $('loCount').hidden = true; if ($('loDone').hidden) $('learnOverlay').hidden = true;
-  syncLearnPlay();
-}
-
-/** Acabou uma volta: conta-a; se ainda faltam voltas vem a contagem, senão pára e pergunta: repetir ou avançar. */
-function learnRunEnded() {
-  if (!st.isSample) onLoopDone();
-  const msg = learnLoopDone();
-  if (learn.runs >= learn.target) showLearnDone(msg);
-  else learnCountIn();
-}
-function showLearnDone(msg: string) {
-  const steps = learnSteps(), i = learn.step, final = isFinal(steps, i), goal = runsGoal(steps, i);
-  $('loTitle').textContent = msg || (final ? 'The whole song, no tab. Amazing!' : 'Done! ' + learn.runs + ' runs.');
-  $('loText').textContent = final ? 'You played the whole song with no tab.' : 'Up next: ' + stepLabel(steps, i + 1) + '.';
-  $('loRepeat').textContent = goal === 1 ? 'Play it again' : 'Repeat ' + goal + ' more times';
-  $('loNextLabel').textContent = final ? 'Finish Tile by Tile' : 'Next step';
-  $('learnOverlay').hidden = false; $('loDone').hidden = false; $('loCount').hidden = true;
-  $('loNext').focus();
-}
-function hideLearnDone() {
-  $('loDone').hidden = true; if (!learn.counting) $('learnOverlay').hidden = true;
-}
-$('loRepeat').addEventListener('click', () => {
-  learn.target = learn.runs + runsGoal(learnSteps(), learn.step);
-  hideLearnDone(); learnCountIn();
-});
-$('loNext').addEventListener('click', () => { hideLearnDone(); $('learnNext').click(); });
-
-/** Espreitar a tab nos passos sem a tab (fica aberta até se tocar outra vez em Peek, ou enquanto se carrega). */
-function setPeek(on: boolean) {
-  if (learn.peeking === on) return;
-  learn.peeking = on;
-  if (on) learn.peeked = true;
-  document.body.classList.toggle('peeking', on);
-  $('learnPeek').setAttribute('aria-pressed', String(on));
-  if (on && st.playingBar >= 0) requestAnimationFrame(() => scrollTabToBar(st.playingBar, false));
-}
-
-function showLearnStep() {
-  const steps = learnSteps();
-  const i = (learn.step = Math.max(0, Math.min(learn.step, steps.length - 1)));
-  const step = steps[i], final = isFinal(steps, i), goal = runsGoal(steps, i);
-  learn.reached = Math.max(learn.reached, i);
-  saveLearn(steps, i);
-  learn.runs = 0; learn.target = goal; learn.peeked = false; setPeek(false);
-  cancelLearnCount(); hideLearnDone();
-  const b = document.body, noTab = step.kind !== 'learn';
-  b.classList.add('learning');
-  b.classList.toggle('learn-tab', !noTab);
-  b.classList.toggle('learn-tiles', noTab);
-  b.classList.toggle('learn-final', final);
-  $('learnPanel').hidden = false;
-  $('learnName').textContent = LEARN_NAME;
-  renderLearnPath(steps, i);
-  $<HTMLButtonElement>('learnBack').disabled = i === 0;
-  const [from, to] = stepRange(step);
-  const name = step.kind === 'join' ? joinName(from, to) : st.sections[from].name;
-  const times = goal === 1 ? 'once' : goal === 2 ? 'twice' : goal + ' times';
-  if (final) {
-    $('learnTitle').textContent = 'The whole song: play it once, start to finish, with no tab.';
-    $('learnText').textContent = 'One clean run without peeking and the song is yours.';
-  } else if (step.kind === 'learn') {
-    $('learnTitle').textContent = name + ': play it ' + times + ' with the tab.';
-    $('learnText').textContent = 'Follow the tab and play along. Each run starts with a count-in and stops at the end. Slow it down with the speed if you need to.';
-  } else if (step.kind === 'recall') {
-    $('learnTitle').textContent = name + ': play it ' + times + ' without looking at the tab.';
-    $('learnText').innerHTML = 'The tab is hidden: play from the chord tiles. Stuck? Tap <strong>Peek</strong> to see the tab (tap again to hide it), but that run won’t count. Double-tap a tile to write a reminder (“slide”, “x2”).';
-  } else {
-    $('learnTitle').textContent = name + ': play ' + (to - from === 1 ? 'both' : 'them') + ' ' + times + ' in a row, no tab.';
-    $('learnText').textContent = 'Don’t stop between sections: the changes are where it usually breaks.';
-  }
-  $('learnNextLabel').textContent = final ? 'Finish Tile by Tile' : stepLabel(steps, i + 1);
-  const shown = st.sections.map((_, k) => k).filter(k => k >= from && k <= to).map(k => ':not([data-sec="' + k + '"])').join('');
-  setLearnStyle(noTab ? '.chart .section' + shown + ' { display: none; }' : '');
-  setTabRange(from, to);
-  setLearnLoop(from, to);
-  renderRuns();
-  syncLearnPlay();
-}
-function syncLearnPlay() {
-  if (!learn.on) return;
-  const playing = !!st.api && st.ready && api().playerState === PLAYING;
-  const final = isFinal(learnSteps(), learn.step);
-  const busy = playing || !!learn.counting;
-  $('learnPlay').querySelector('span')!.textContent = learn.counting ? 'Cancel' : playing ? 'Pause' : final ? 'Play the whole song' : 'Play';
-  $('learnPlay').querySelector('svg')!.innerHTML = busy ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
-}
-// Os botões do leitor no painel são atalhos para os da barra de baixo (que fica escondida enquanto se aprende)
-document.querySelectorAll<HTMLButtonElement>('.learn-tools [data-for]').forEach(b => {
-  const orig = $<HTMLButtonElement>(b.dataset.for!);
-  const sync = () => { b.setAttribute('aria-pressed', orig.getAttribute('aria-pressed') || 'false'); b.disabled = orig.disabled; };
-  new MutationObserver(sync).observe(orig, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
-  sync();
-  b.addEventListener('click', () => orig.click());
-});
-select('learnSpeed').addEventListener('change', () => {
-  select('speed').value = select('learnSpeed').value;
+// ---------- Learning mode: aprender a música no leitor da tab, uma secção (passo) de cada vez ----------
+// O leitor normal é a base; o modo é opcional e desligado por omissão (só dura a sessão). Ligado:
+// - cada secção é um passo; só a secção do passo fica em foco na tab, as outras ficam esbatidas (sem sair da tab);
+// - o loop liga-se na secção do passo (o mesmo loop por secção do leitor) e a velocidade desce para START_SPEED;
+// - o painel mostra o passo, a % dominada (progresso por secção), uma dica, a rampa de velocidade e os botões
+//   de passo anterior / seguinte / "dominada";
+// - clicar num compasso de outra secção leva a esse passo. Ao desligar, o loop volta a ser o de antes.
+const lmBars = (k: number): [number, number] => [st.sections[k].start, secEnd(k) - 1];
+function setSpeed(v: number) {
+  if (select('speed').disabled) return;
+  select('speed').value = String(v);
   select('speed').dispatchEvent(new Event('change'));
-});
-new MutationObserver(() => { $('learnStatus').textContent = $('status').textContent; }).observe($('status'), { childList: true, subtree: true, characterData: true });
-$('learnBtn').addEventListener('click', enterLearn);
-$('learnCtaBtn').addEventListener('click', enterLearn);
-$('learnGo').addEventListener('click', enterLearn);
-select('trackQuick').addEventListener('change', () => setTrack(+select('trackQuick').value));
-// "?" ao lado do botão: os 3 passos do Tile by Tile, num balão (fecha ao clicar fora ou com Esc)
-const setLearnPop = (open: boolean) => { $('learnGoPop').hidden = !open; $('learnGoHelp').setAttribute('aria-expanded', String(open)); };
-$('learnGoHelp').addEventListener('click', () => setLearnPop($('learnGoPop').hidden));
-document.addEventListener('click', e => { if (!(e.target as HTMLElement).closest('.learn-go-wrap')) setLearnPop(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('learnGoPop').hidden) { setLearnPop(false); $('learnGoHelp').focus(); } });
-// A faixa pode ficar recolhida (num chip pequeno) para quem só quer ler a tab; a escolha fica guardada.
-const setCtaFolded = (folded: boolean) => {
-  $('learnCta').classList.toggle('folded', folded);
-  const fold = $('learnCtaFold');
-  fold.setAttribute('aria-expanded', String(!folded));
-  fold.setAttribute('aria-label', folded ? 'Expand Tile by Tile' : 'Collapse Tile by Tile');
-  fold.title = folded ? 'Expand' : 'Collapse';
-};
-setCtaFolded(storage.get<boolean>('mapa:learnCtaFolded') === true);
-$('learnCtaFold').addEventListener('click', () => {
-  const folded = !$('learnCta').classList.contains('folded');
-  storage.set('mapa:learnCtaFolded', folded); setCtaFolded(folded);
-});
-/**
- * Faixa do Tile by Tile por cima do esquema: um segmento por secção (largura = compassos, com o nome lá dentro),
- * a vermelho as que já se sabem de cor e com contorno a próxima; o botão diz o que vem a seguir.
- */
-function updateLearnCta() {
-  if (!st.score) return;
-  const { saved, step, bars, known, next, pct, nextName } = learnProgress();
-  // Guardado antes de haver a % na lista "My songs": acrescenta-a agora que se sabe as secções
-  if (saved && typeof saved.pct !== 'number' && !st.isSample) storage.set(learnKey(), { ...saved, pct });
-  const track = $('learnCtaTrack');
-  track.replaceChildren(...learnSegs(known, next, bars));
-  const count = known.filter(Boolean).length;
-  track.setAttribute('aria-label', count + ' of ' + st.sections.length + ' sections with no tab');
-  $('learnCtaPct').querySelector('strong')!.textContent = pct + '%';
-  $('learnCtaBtnText').textContent = saved?.done ? 'Practise again' : step > 0 ? 'Continue' + (nextName ? ' · ' + nextName : '') : 'Start' + (nextName ? ' · ' + nextName : '');
-  $('learnCtaTitle').textContent = saved?.done ? 'You can play it with no tab' : 'Tile by Tile';
-  const n = st.sections.length;
-  // Só se escreve o texto quando muda: trocar o nó de texto (mesmo pelo mesmo texto) conta como uma pintura
-  // nova, e este é o maior texto do ecrã ao abrir (atrasava o LCP até a música estar pronta).
-  setText($('learnGoText'), saved?.done ? 'Practise it again. No distractions.' : step > 0 ? 'Pick up where you left off.' : 'One part at a time. No distractions.');
-  setText($('learnGoSub'), 'Focus mode · ' + (step > 0 || saved?.done ? pct + '% with no tab' : n + (n === 1 ? ' part' : ' parts')));
 }
-/** Onde se vai no Tile by Tile desta música: o passo guardado, o que já se sabe de cor e a secção que vem a seguir. */
-function learnProgress() {
-  const steps = learnSteps(), saved = storage.get<SavedLearn>(learnKey());
-  const step = restoreStep(saved, steps, st.sections.length);
-  const bars = secBars();
-  const known = saved?.done ? bars.map(() => true) : knownSections(steps, step);
-  // A próxima secção a aprender: a primeira que ainda não se sabe de cor
-  const next = saved?.done ? -1 : known.indexOf(false);
-  return { saved, step, bars, known, next, pct: byHeartPct(known, bars), nextName: next >= 0 ? st.sections[next]?.name ?? '' : '' };
-}
-/** Um segmento por secção (largura = compassos): cheio as que já se sabem de cor, com contorno a próxima. */
-function learnSegs(known: boolean[], next: number, bars: number[]) {
-  return st.sections.map((sec, k) => {
-    const seg = document.createElement('span');
-    seg.className = 'lc-seg' + (known[k] ? ' known' : k === next ? ' next' : '');
-    seg.style.flex = String(Math.max(1, bars[k]));
-    seg.title = sec.name + ' · ' + bars[k] + ' bar' + (bars[k] === 1 ? '' : 's') + (known[k] ? ' · no tab' : k === next ? ' · next' : '');
-    const name = document.createElement('span'); name.textContent = sec.name; seg.append(name);
-    return seg;
-  });
-}
-
-// Ao abrir uma música (escolhida pela pessoa): aprender com o Tile by Tile ou só abrir a tab. Pergunta-se na primeira
-// vez de cada música; depois, só enquanto houver um percurso a meio (para o retomar). Fechar = só abrir a tab.
-const askedKey = () => 'mapa:asked:' + st.fileKey;
-function offerLearn() {
-  if (!st.score || learn.on || tour.open || !st.sections.length) return;
-  const { saved, step, bars, known, next, pct, nextName } = learnProgress();
-  const midway = !saved?.done && step > 0;
-  if (storage.get<boolean>(askedKey()) && !midway) return;
-  $('mpSong').textContent = [$('songTitle').textContent, score().artist].filter(Boolean).join(' · ');
-  const n = st.sections.length, done = !!saved?.done;
-  const done_n = known.filter(Boolean).length;
-  $('mpTitle').textContent = midway ? 'Pick up where you left off' : done ? 'Practise it again?' : 'Learn it by heart?';
-  // Percurso a meio (ou acabado): a percentagem, as partes e uma barra com um segmento por parte
-  $('mpProg').hidden = !(midway || done);
-  $('mpHow').hidden = midway || done;
-  $('mpSub').hidden = midway;
-  $('mpSub').textContent = done ? 'You know all ' + n + ' parts. Play it again, one part at a time.'
-    : n + ' short part' + (n === 1 ? '' : 's') + '. At the end you play it with no tab.';
-  $('mpPct').textContent = pct + '%';
-  $('mpCount').textContent = done_n + ' of ' + n + ' part' + (n === 1 ? '' : 's');
-  const segs = $('mpSegs');
-  segs.replaceChildren(...st.sections.map((sec, k) => {
-    const i = document.createElement('i');
-    i.className = known[k] ? 'on' : k === next ? 'now' : '';
-    i.style.flexGrow = String(Math.max(1, bars[k]));
-    i.title = sec.name + ' · ' + bars[k] + ' bar' + (bars[k] === 1 ? '' : 's') + (known[k] ? ' · by heart' : k === next ? ' · next' : '');
-    return i;
-  }));
-  segs.setAttribute('aria-label', done_n + ' of ' + n + ' parts by heart: ' + st.sections.map((s, k) => s.name + (known[k] ? ' (by heart)' : '')).join(', '));
-  $('mpNextRow').hidden = !nextName;
-  $('mpNext').textContent = nextName;
-  $('mpLearn').classList.toggle('fresh', !midway && !done);
-  $('mpGo').textContent = done ? 'Practise again' : (midway ? 'Continue' : 'Start') + (nextName ? ' · ' + nextName : '');
-  // Sem acesso: diz logo o que é preciso (o botão leva à criação de conta ou ao Premium)
-  const a = access(plan, 'learn'), badge = $('mpBadge');
-  badge.hidden = a === 'ok'; badge.textContent = a === 'account' ? 'Free account' : 'Premium';
-  $('modePick').hidden = false; $('modeScrim').hidden = false;
-  // Música nova: primeiro mostra-se a música a ser dividida em secções; só depois vem a pergunta
-  if (!midway && !saved?.done && !matchMedia('(prefers-reduced-motion: reduce)').matches) buildSections();
-  else $('mpLearn').focus();
-}
-
-// ---------- Animação "a dividir em secções" (antes da pergunta, ao abrir uma música nova) ----------
-let buildTimers: ReturnType<typeof setTimeout>[] = [];
-let buildRaf = 0;
-const building = () => $('modePick').classList.contains('building');
-const BUILD_STEPS = ['Reading the bars', 'Finding where each section starts', 'Grouping the bars into sections'];
-/**
- * Mostra o processo em três fases, com tempo para se perceber o que acontece:
- * 1) os compassos entram um a um (na cor do acorde), colados, com um contador; 2) marca-se o início de cada secção;
- * 3) as secções afastam-se e ganham nome e número de compassos. No fim, "N sections ready" fica visível um pouco
- * e passa-se à pergunta. Clicar, "Continue"/"Skip" ou uma tecla salta para a pergunta.
- */
-function buildSections() {
-  const box = $('mpBuild'), nBars = score().masterBars.length, n = st.sections.length;
-  // Muitos compassos: quadrados mais pequenos, para caberem sem se ter de descer na janela
-  box.style.setProperty('--tile', (nBars <= 64 ? 16 : nBars <= 160 ? 11 : 7) + 'px');
-  const tRead = Math.min(2600, Math.max(1600, nBars * 40)), per = tRead / nBars;
-  const tMark = Math.min(1500, Math.max(700, n * 220)), markStep = tMark / n;
-  const tGroup = 600 + Math.min(900, n * 120), groupStep = Math.min(120, 900 / n);
-  const tHold = 2400;
-
-  const steps = document.createElement('ol'); steps.className = 'mb-steps';
-  steps.append(...BUILD_STEPS.map(label => {
-    const li = document.createElement('li'); const dot = document.createElement('b'); const txt = document.createElement('span');
-    txt.textContent = label; li.append(dot, txt); return li;
-  }));
-  const stage = document.createElement('div'); stage.className = 'mb-stage';
-  stage.append(...st.sections.map((sec, k) => {
-    const g = document.createElement('span'); g.className = 'mb-sec'; g.style.setProperty('--d', k * groupStep + 'ms');
-    const name = document.createElement('span'); name.className = 'mb-name';
-    const len = secEnd(k) - sec.start;
-    const nm = document.createElement('strong'); nm.textContent = sec.name;
-    const ct = document.createElement('small'); ct.textContent = len + (len === 1 ? ' bar' : ' bars');
-    name.append(nm, ct);
-    const bars = document.createElement('span'); bars.className = 'mb-bars';
-    for (let i = sec.start; i < secEnd(k); i++) {
-      const t = document.createElement('i'); t.style.animationDelay = Math.round(i * per) + 'ms';
-      const pc = pitchClassesOf(barText(i))[0];
-      if (pc != null) t.style.setProperty('--nc', 'var(--n' + pc + ')');
-      bars.append(t);
-    }
-    g.append(name, bars); return g;
-  }));
-  const foot = document.createElement('div'); foot.className = 'mb-foot';
-  const count = document.createElement('span'); count.className = 'mb-count';
-  const prog = document.createElement('span'); prog.className = 'mb-prog'; prog.append(document.createElement('i'));
-  foot.append(count, prog);
-  box.replaceChildren(steps, stage, foot);
-
-  const lis = [...steps.children] as HTMLElement[], secs = [...stage.children] as HTMLElement[];
-  const total = tRead + tMark + tGroup;
-  const phase = (p: number, title: string) => {
-    lis.forEach((li, i) => { li.classList.toggle('done', i < p); li.classList.toggle('active', i === p); });
-    $('mpTitle').textContent = title;
-  };
-  const setProg = (ms: number) => box.style.setProperty('--p', String(Math.min(1, ms / total)));
-
-  $('modePick').classList.add('building'); box.className = 'mp-build';
-  box.hidden = false; $('mpSkip').hidden = false; $('mpSkip').textContent = 'Skip'; $('mpSkip').classList.remove('go');
-  phase(0, 'Reading the song…');
-  $('mpSkip').focus();
-  // Fase 1: contador de compassos e barra de progresso a acompanhar os quadrados
-  const t0 = performance.now();
-  const tick = () => {
-    const el = performance.now() - t0;
-    if (el < tRead) count.textContent = Math.min(nBars, Math.floor(el / per) + 1) + ' / ' + nBars + ' bars';
-    setProg(el);
-    if (el < total) buildRaf = requestAnimationFrame(tick);
-  };
-  buildRaf = requestAnimationFrame(tick);
-  buildTimers = [
-    setTimeout(() => {
-      count.textContent = nBars + ' bars';
-      phase(1, 'Finding the sections…'); box.classList.add('marking');
-      secs.forEach((g, k) => buildTimers.push(setTimeout(() => {
-        g.classList.add('cut'); count.textContent = (k + 1) + (k ? ' sections found' : ' section found');
-      }, k * markStep)));
-    }, tRead),
-    setTimeout(() => { phase(2, 'Grouping into sections…'); box.classList.add('split'); }, tRead + tMark),
-    setTimeout(() => {
-      phase(3, n + (n === 1 ? ' section' : ' sections') + ' ready');
-      box.classList.add('ready'); setProg(total);
-      count.textContent = nBars + ' bars → ' + n + (n === 1 ? ' section' : ' sections') + ' to learn one at a time';
-      $('mpSkip').textContent = 'Continue'; $('mpSkip').classList.add('go');
-    }, total),
-    setTimeout(endBuild, total + tHold),
-  ];
-}
-/** Acaba a animação (ou salta-a) e mostra a pergunta. */
-function stopBuild() { buildTimers.forEach(clearTimeout); buildTimers = []; cancelAnimationFrame(buildRaf); }
-function endBuild() {
-  stopBuild();
-  if (!building()) return;
-  $('modePick').classList.remove('building');
-  $('mpBuild').hidden = true; $('mpSkip').hidden = true;
-  $('mpTitle').textContent = 'Learn it by heart?';
-  $('mpOptions').classList.add('reveal');
-  $('mpLearn').focus();
-}
-['mpSkip', 'mpBuild'].forEach(id => $(id).addEventListener('click', endBuild));
-/** `seen` false: fechou-se porque se abriu outra música (não conta como resposta). */
-function closeModePick(seen = true) {
-  if ($('modePick').hidden) return;
-  stopBuild();
-  $('modePick').classList.remove('building'); $('mpBuild').hidden = true; $('mpSkip').hidden = true; $('mpOptions').classList.remove('reveal');
-  $('modePick').hidden = true; $('modeScrim').hidden = true;
-  if (seen) storage.set(askedKey(), true);
-}
-['mpTab', 'mpClose', 'modeScrim'].forEach(id => $(id).addEventListener('click', () => closeModePick()));
-$('mpLearn').addEventListener('click', () => { closeModePick(); enterLearn(); });
-$('learnExit').addEventListener('click', () => exitLearn());
-
-// "How it works": o método explicado numa janela (abre sozinha na primeira vez; depois, no botão "?")
-function openLearnIntro(first = false) {
-  const n = st.sections.length, steps = learnSteps();
-  $('liTitle').textContent = 'You’ll learn this song in ' + n + ' section' + (n === 1 ? '' : 's') + '.';
-  // Uma só secção: não há nada a que juntar
-  ($('learnIntro').querySelector('.li-steps li:nth-child(3)') as HTMLElement).hidden = n < 2;
-  const cur = steps[learn.step];
-  $('learnIntroStart').textContent = first && learn.step === 0 ? 'Start with ' + st.sections[0].name : 'Continue' + (cur ? ' with ' + st.sections[stepSection(cur)].name : '');
-  $('learnIntro').hidden = false; $('learnIntroScrim').hidden = false;
-  if (st.api && api().playerState === PLAYING) api().pause();
-  $('learnIntroStart').focus();
-}
-function closeLearnIntro() {
-  if ($('learnIntro').hidden) return;
-  $('learnIntro').hidden = true; $('learnIntroScrim').hidden = true;
-  storage.set('mapa:learnIntroSeen', true);
-  if (learn.on) $('learnPlay').focus();
-}
-$('learnHow').addEventListener('click', () => openLearnIntro());
-['learnIntroStart', 'learnIntroClose', 'learnIntroScrim'].forEach(id => $(id).addEventListener('click', closeLearnIntro));
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('learnIntro').hidden) { e.preventDefault(); closeLearnIntro(); } });
-
-// "More options": metrónomo, contagem, tocar por cima e solo ficam escondidos até se pedirem
-function setLearnMore(open: boolean) {
-  $('learnTools').hidden = !open;
-  $('learnMore').setAttribute('aria-expanded', String(open));
-}
-$('learnMore').addEventListener('click', () => setLearnMore($('learnTools').hidden));
-$('learnBack').addEventListener('click', () => goLearnStep(learn.step - 1));
-$('learnNext').addEventListener('click', () => {
-  if (!learnGoalMet(learnSteps()) && learn.step >= learn.reached) return;
-  if (learn.step >= learnSteps().length - 1) {
-    toast('You can play “' + ($('songTitle').textContent || 'the song') + '” with no tab. Well done!');
-    storage.set(learnKey(), { v: 2, step: 0, max: learnSteps().length - 1, done: true, pct: 100 } satisfies SavedLearn); exitLearn(); return;
+/** Loop do leitor na secção k. `jump`: leva o leitor ao início dela (fora dela vai sempre). A música não pára. */
+function loopSectionAt(k: number, jump: boolean) {
+  if (!st.ready || !st.sections[k]) return;
+  const [first, last] = lmBars(k);
+  st.loopSection = k; st.loopBar = -1; practice.lastTick = -1;
+  setRange(barsRange(first, last));
+  api().isLooping = true; setPressed('loopBtn', true);
+  if (jump || st.playingBar < first || st.playingBar > last) {
+    delay.clear();
+    api().tickPosition = barTick(first);
+    st.playingBar = first; markPlaying(first, false); updateNow(first, 0);
+    scrollTabToBar(first);
   }
-  goLearnStep(learn.step + 1);
-});
-$('learnPlay').addEventListener('click', () => {
-  if (!st.ready) { toast('The sounds are still loading.'); return; }
-  if (learn.counting) { cancelLearnCount(); return; }
-  if (api().playerState === PLAYING) { api().pause(); return; }
-  // Depois de acabar o passo, tocar outra vez é repetir as voltas
-  if (learn.runs >= learn.target) learn.target = learn.runs + runsGoal(learnSteps(), learn.step);
-  learnCountIn();
-});
-// Peek: um toque abre a tab e ela fica aberta (dá para a percorrer, mesmo se for grande); outro toque, ou Esc, fecha.
-// Carregar e manter também funciona: mostra enquanto se carrega e esconde ao largar. Com o teclado, alterna.
-{
-  const peek = $<HTMLButtonElement>('learnPeek');
-  const HOLD_MS = 350;
-  let downAt = 0, wasOpen = false;
-  peek.addEventListener('pointerdown', e => {
-    e.preventDefault(); peek.setPointerCapture(e.pointerId);
-    downAt = performance.now(); wasOpen = learn.peeking; setPeek(true);
-  });
-  peek.addEventListener('pointerup', () => { if (wasOpen || performance.now() - downAt >= HOLD_MS) setPeek(false); });
-  peek.addEventListener('pointercancel', () => setPeek(false));
-  peek.addEventListener('click', e => { if (e.detail === 0) setPeek(!learn.peeking); });
-  peek.addEventListener('contextmenu', e => e.preventDefault());
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && learn.peeking) { e.preventDefault(); setPeek(false); } });
+  renderChart();
+  setStatus(api().playerState === PLAYING ? 'Playing' : 'Paused');
 }
+function lmLoop(jump: boolean) { loopSectionAt(lm.step, jump); lmRender(); }
+/** Vai para o passo k (loop na secção dele). */
+function lmGo(k: number, jump = true) {
+  if (!lm.on || !st.sections.length) return;
+  lm.step = Math.max(0, Math.min(st.sections.length - 1, k));
+  if (st.ready) lmLoop(jump); else lmRender();
+}
+/** Sem loop na secção do passo (desligado à mão), o passo acompanha o compasso que está a tocar. */
+function lmFollow(i: number) {
+  if (!lm.on || st.loopSection === lm.step) return;
+  const k = secOf(i);
+  if (k !== lm.step) { lm.step = k; lmRender(); }
+}
+function setLearning(on: boolean) {
+  if (on === lm.on) return;
+  if (on) {
+    if (!st.score || !st.sections.length || !gateOk('learn')) return;
+    lm.before = { section: st.loopSection, bar: st.loopBar, looping: $('loopBtn').getAttribute('aria-pressed') === 'true' };
+    closeBarModal(); $('barbar').hidden = true;
+    lm.on = true;
+    lm.step = stepOfBar(st.sections.map(x => x.start), Math.max(0, st.playingBar));
+    if (+select('speed').value > START_SPEED) setSpeed(START_SPEED);
+    lmUi();
+    lmGo(lm.step, true);
+    toast('Learning mode on: one section at a time, on loop, at ' + select('speed').value + '%.');
+  } else {
+    lm.on = false;
+    lmUi();
+    // O loop volta a ficar como estava antes do modo; a velocidade fica onde está
+    const b = lm.before;
+    if (st.ready) {
+      if (b.section >= 0 && b.section < st.sections.length) loopSectionAt(b.section, false);
+      else if (b.bar >= 0 && b.bar < score().masterBars.length) { setLoopBar(b.bar); renderChart(); }
+      else { clearLoop(); api().isLooping = b.looping; setPressed('loopBtn', b.looping); renderChart(); setStatus(api().playerState === PLAYING ? 'Playing' : 'Paused'); }
+    }
+    toast('Learning mode off: back to the full tab.');
+  }
+}
+/** Mostra/esconde o painel, o interruptor e o véu da tab conforme lm.on. */
+function lmUi() {
+  document.body.classList.toggle('lm-on', lm.on);
+  $('lmPanel').hidden = !lm.on;
+  $('lmToggle').setAttribute('aria-checked', String(lm.on));
+  if (lm.on) lmRender(); else $('lmVeil').replaceChildren();
+}
+/** O painel do passo: passo N de M, secção, compassos, % dominada, dica, loop, velocidade. */
+function lmRender() {
+  if (!lm.on || !st.score || !st.sections.length) return;
+  const n = st.sections.length, k = (lm.step = Math.max(0, Math.min(lm.step, n - 1)));
+  const sec = st.sections[k], [first, last] = lmBars(k);
+  const p = practice.progress[sec.start], pct = masteryPct(p), speed = +select('speed').value;
+  $('lmStep').textContent = 'Step ' + (k + 1) + ' of ' + n;
+  $('lmName').textContent = sec.name;
+  $('lmBars').textContent = first === last ? 'Bar ' + (first + 1) : 'Bars ' + (first + 1) + '–' + (last + 1);
+  $('lmPct').textContent = pct + '% mastered';
+  $('lmPct').classList.toggle('done', pct >= 100);
+  $('lmTip').textContent = stepTip({ names: st.sections.map(x => x.name), step: k, bars: last - first + 1, progress: p, speed });
+  const looping = st.loopSection === k;
+  $('lmLoop').classList.toggle('off', !looping);
+  $('lmLoopLabel').textContent = looping ? 'Looping ' + sec.name : st.loopBar >= 0 ? 'Looping bar ' + (st.loopBar + 1) + ' · back to the section' : 'Loop off · turn it back on';
+  $('lmLoop').title = looping ? 'This section repeats until you move on' : 'Loop this section again';
+  $<HTMLButtonElement>('lmLoop').disabled = looping;
+  $<HTMLButtonElement>('lmPrev').disabled = k === 0;
+  $<HTMLButtonElement>('lmNext').disabled = k === n - 1;
+  $('lmMaster').textContent = pct >= 100 ? (k < n - 1 ? 'Mastered ✓ · next step' : 'Mastered ✓') : 'Mark as mastered ✓';
+  $('lmRamp').querySelectorAll<HTMLButtonElement>('[data-speed]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.speed! === speed)));
+  placeVeil();
+}
+/**
+ * Esbate na tab os compassos fora da secção do passo: retângulos por cima deles (seguidos na mesma linha, um só),
+ * nas posições do desenho do alphaTab. Refeito a cada desenho (renderFinished) e a cada passo.
+ */
+function placeVeil() {
+  const veil = $('lmVeil'), bl = st.api?.boundsLookup;
+  if (!lm.on || !bl || !st.score || !st.sections.length) { veil.replaceChildren(); return; }
+  const [first, last] = lmBars(lm.step), tab = $('tab'), out: HTMLElement[] = [];
+  let run: { x: number; y: number; w: number; h: number } | null = null;
+  const push = () => {
+    if (!run) return;
+    const d = document.createElement('i');
+    d.style.left = tab.offsetLeft + run.x + 'px'; d.style.top = tab.offsetTop + run.y + 'px';
+    d.style.width = run.w + 'px'; d.style.height = run.h + 'px';
+    out.push(d); run = null;
+  };
+  for (let i = 0; i < st.score.masterBars.length; i++) {
+    const b = bl.findMasterBarByIndex(i)?.visualBounds;
+    if (!b || (i >= first && i <= last)) { push(); continue; }
+    if (run && Math.abs(run.y - b.y) < 1 && Math.abs(run.h - b.h) < 1 && Math.abs(run.x + run.w - b.x) < 2) run.w = b.x + b.w - run.x;
+    else { push(); run = { x: b.x, y: b.y, w: b.w, h: b.h }; }
+  }
+  push();
+  veil.replaceChildren(...out);
+}
+select('trackQuick').addEventListener('change', () => setTrack(+select('trackQuick').value));
+// Rampa de velocidade (os mesmos valores que o controlo de velocidade do leitor)
+$('lmRamp').append(...SPEED_RAMP.map(v => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'lm-ramp-btn';
+  b.dataset.speed = String(v); b.dataset.gate = 'tools'; b.setAttribute('aria-pressed', 'false'); b.textContent = v + '%';
+  b.addEventListener('click', () => setSpeed(v));
+  return b;
+}));
+$('lmToggle').addEventListener('click', () => setLearning(!lm.on));
+$('lmExit').addEventListener('click', () => setLearning(false));
+$('lmPrev').addEventListener('click', () => lmGo(lm.step - 1));
+$('lmNext').addEventListener('click', () => lmGo(lm.step + 1));
+$('lmLoop').addEventListener('click', () => lmLoop(false));
+$('lmMaster').addEventListener('click', () => {
+  const k = lm.step, sec = st.sections[k];
+  if (!sec) return;
+  if (!isMastered(practice.progress[sec.start])) {
+    practice.progress = { ...practice.progress, [sec.start]: markMastered(practice.progress[sec.start]) };
+    practice.dirty = true; flushProgress(); renderProgress();
+  }
+  if (k < st.sections.length - 1) {
+    toast('“' + sec.name + '” mastered. Next step: ' + st.sections[k + 1].name + '.');
+    lmGo(k + 1);
+  } else {
+    lmRender();
+    toast('“' + sec.name + '” mastered: you’ve been through every step of the song.');
+  }
+});
 
 // Ao abrir: a música de exemplo (?sample); ou a última aberta na conta (em qualquer dispositivo);
 // sem conta ou sem músicas, a de exemplo. ?load (vindo da página inicial) abre "My songs" para carregar uma.
@@ -2612,7 +2076,7 @@ boot()
     if (cloudEnabled && !account) { songLimitReached(); return; }
     openLibrary(true); toast('Choose the Guitar Pro file to load.'); $('libraryBtn').blur();
   })
-  .then(() => { if (params.has('learn')) enterLearn(); })
+  .then(() => { if (params.has('learn')) setLearning(true); })
   // Primeira vez numa conta: tutorial (depois de a música aparecer, para os destaques ficarem no sítio certo).
   // Sem conta não abre sozinho (não se guarda nada, por isso abriria em todas as visitas): fica no "?".
   // (Nem quando os dados da conta ainda não se leram: não se sabe se já o viu.)

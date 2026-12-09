@@ -44,7 +44,7 @@ export function canSaveSong(plan: PlanState, savedIds: string[], id: string): bo
  * - tools: velocidade, metrónomo e contagem (livres para todos, também sem conta, para se poder
  *   experimentar a música de exemplo a sério)
  * - notes: escrever notas nos quadrados (conta grátis: as notas ficam guardadas na conta)
- * - loop (loop geral, praticar uma secção ou um compasso), playalong, solo, learn (Tile by Tile),
+ * - loop (loop geral, praticar uma secção ou um compasso), playalong, solo, learn (Learning mode),
  *   expand, pdf, progress, sync: Premium
  * Sem conta só se toca a música de exemplo: tudo o resto pede uma conta.
  */

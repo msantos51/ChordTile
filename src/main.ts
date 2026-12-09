@@ -88,6 +88,8 @@ const st: State = {
   loopSection: -1, loopBar: -1, tabSel: -1, selBar: -1, playingBar: -1, api: null, ready: false, syncMs: 0,
 };
 const score = () => st.score as Score;
+/** Duração da música a 100 % (ms), sabida quando o leitor a calcula; secção marcada nos separadores; pesquisa em "My songs". */
+let songMs = 0, lastMarkedSec = -1, libQuery = '';
 /** Learning mode (ver "Learning mode" mais abaixo): ligado só nesta sessão, um passo por secção da música. */
 const lm = {
   on: false,
@@ -173,6 +175,7 @@ function loadBytes(bytes: Uint8Array, name: string, isSample: boolean): boolean 
   restoreSong(storage.get<SavedSong>('mapa:' + st.fileKey));
 
   practice.progress = storage.get<SongProgress>('mapa:progress:' + st.fileKey) ?? {}; practice.lastTick = -1; practice.lastAt = 0;
+  songMs = 0; lastMarkedSec = -1;
   renderInfo(name); renderTrackControls(); detect(); renderChart(); renderTab(); updateNow(-1, 0);
   return true;
 }
@@ -218,15 +221,29 @@ function tabKindOf(t: Track) {
   if (isBassTrack(t)) return 'Bass tab';
   return (t.staves[0]?.tuning.length ?? 0) >= 6 ? 'Guitar tab' : 'Tab';
 }
-/** Linha por baixo do título: artista, compassos, andamento, compasso e afinação (da corda mais grave para a mais aguda). */
+/** Por baixo do título: o artista e os chips (compassos, andamento, compasso, afinação da corda mais grave para a mais aguda). */
 function renderTrackInfo() {
   const s = score(), t = s.tracks[st.viewTrack];
   $('tabKind').textContent = t ? tabKindOf(t) : 'Tab';
   const mb = s.masterBars[0];
   const tuning = (t?.staves[0]?.tuning ?? []).slice().reverse().map(n => NOTE_LETTERS[((n % 12) + 12) % 12]).join(' ');
-  const parts = [s.artist, s.masterBars.length + ' bars', Math.round(s.tempo) + ' bpm', mb ? mb.timeSignatureNumerator + '/' + mb.timeSignatureDenominator : '', tuning ? 'Tuning ' + tuning : ''];
-  const m = $('songMeta'); m.textContent = parts.filter(Boolean).join(' · ');
+  const m = $('songMeta'); m.textContent = s.artist || (st.isSample ? 'Demo song' : '');
   if (st.isSample) { const b = document.createElement('span'); b.className = 'sample'; b.textContent = 'Sample'; m.prepend(b); }
+  // Chips: compassos, andamento, compasso e afinação
+  const chip = (label: string, value: string, after = '') => {
+    const li = document.createElement('li'); li.className = 'chip';
+    if (label) li.append(label + ' ');
+    const b = document.createElement('b'); b.textContent = value; li.append(b);
+    if (after) li.append(' ' + after);
+    return li;
+  };
+  const chips: HTMLElement[] = [chip('', String(s.masterBars.length), 'bars'), chip('', String(Math.round(s.tempo)), 'bpm')];
+  if (mb) chips.push(chip('Time', mb.timeSignatureNumerator + '/' + mb.timeSignatureDenominator));
+  if (tuning) chips.push(chip('Tuning', tuning));
+  const capo = t?.staves[0]?.capo ?? 0;
+  if (capo > 0) chips.push(chip('Capo', String(capo)));
+  $('songChips').replaceChildren(...chips);
+  renderTrackDetails(); renderSpeed();
 }
 
 const isPercussion = (t: Track) => t.staves.every(x => x.isPercussion);
@@ -451,10 +468,12 @@ function updateNow(i: number, frac: number) {
   if (i < 0) {
     $('nowTitle').textContent = st.sections[0] ? st.sections[0].name + ' · bar 1' : 'Start';
     $('nowChip').textContent = '';
+    markSection(st.sections.length ? 0 : -1);
     return;
   }
   const k = secOf(i);
   $('nowTitle').textContent = st.sections[k].name + ' · bar ' + (i + 1);
+  markSection(k);
   $('nowChip').textContent = st.sections[k].name + ' · b. ' + (i + 1);
 }
 $('progress').addEventListener('click', e => {
@@ -903,6 +922,8 @@ function initApi() {
   // O quadrado a tocar e a barra de progresso seguem a posição do próprio leitor (o tempo da música),
   // e não o cursor da tablatura: assim acompanham sempre, mesmo com a tablatura escondida.
   a.playerPositionChanged.on(e => {
+    // Duração da música (a 100 %), para os dados da pista: só com a música toda (sem trecho)
+    if (!a.playbackRange && e.endTime > 0) { const d = e.endTime * a.playbackSpeed; if (Math.abs(d - songMs) > 500) { songMs = d; renderTrackDetails(); } }
     if (a.playerState !== PLAYING) return;
     const tick = e.currentTick;
     delay.run(() => {
@@ -1418,9 +1439,13 @@ async function renderLibrary() {
   let songs: SongMeta[] = [];
   try { songs = await lib.list(); } catch { setSyncStatus('Couldn’t reach your account. Check your connection.'); }
   list.innerHTML = '';
-  $('libEmpty').hidden = songs.length > 0;
-  $('libCount').textContent = songs.length ? plural(songs.length, 'song') + ' saved' : 'Nothing saved yet';
-  renderLibLimit(songs.length);
+  $('navLibCount').textContent = songs.length ? String(songs.length) : '';
+  const all = songs.length;
+  if (libQuery) songs = songs.filter(x => (x.title + ' ' + x.artist + ' ' + x.fileName).toLowerCase().includes(libQuery));
+  $('libEmpty').hidden = all > 0;
+  $('libCount').textContent = libQuery ? (songs.length ? plural(songs.length, 'song') + ' match “' + libQuery + '”' : 'No song matches “' + libQuery + '”')
+    : all ? plural(all, 'song') + ' saved' : 'Nothing saved yet';
+  renderLibLimit(all);
   for (const song of songs) {
     const li = document.createElement('li'); li.className = 'lib-item';
     const open = document.createElement('button'); open.type = 'button'; open.className = 'lib-open';
@@ -1622,6 +1647,7 @@ function showAccount(a: Account | null) {
   // Com sessão: a inicial num círculo e o primeiro nome (no telemóvel só a inicial); sem sessão: "Sign in"
   const first = a ? (a.name.split(/\s+/)[0] || a.email.split('@')[0]) : '';
   $('accountBtnText').textContent = a ? first : 'Sign in';
+  $('navAccountText').textContent = a ? first : 'Sign in';
   $('accountAvatar').textContent = first.charAt(0).toUpperCase();
   $('accountAvatar').hidden = !a;
   $('accountBtn').classList.toggle('signed', !!a);
@@ -1705,6 +1731,7 @@ function setPlan(p: PlanState) {
   if (p.kind !== 'guest' && afterSignIn) { const go = afterSignIn; afterSignIn = null; openedAfterSignIn = true; queueMicrotask(go); }
   const btn = $('premiumBtn');
   btn.classList.toggle('on', p.premium);
+  $('sidePremium').hidden = p.premium && p.kind !== 'trial';
   $('setPremiumText').textContent = p.premium ? planLabel(p) : 'Go Premium';
   $('setPremiumSub').textContent = p.premium ? 'All features unlocked. Thank you!' : 'Try 15 days free: loop, learning mode, every bar up close and more';
   $('premiumBtnText').textContent = p.kind === 'trial' ? planLabel(p).replace('Premium trial · ', 'Trial · ') : p.premium ? 'Premium' : 'Go Premium';
@@ -1832,6 +1859,7 @@ function renderProgress() {
       b.addEventListener('click', () => openPaywall('progress')); w.append(b);
     }
   });
+  renderDash();
 }
 if (!cloudEnabled) addEventListener('pagehide', flushProgress); // (com conta: saveOnExit, que também envia)
 
@@ -1907,6 +1935,15 @@ addEventListener('resize', () => { if (tour.open) placeTour(visibleTarget(TOUR_S
 const lmBars = (k: number): [number, number] => [st.sections[k].start, secEnd(k) - 1];
 function setSpeed(v: number) {
   if (select('speed').disabled) return;
+  v = Math.max(25, Math.min(125, Math.round(v / 5) * 5));
+  // A régua do painel dá qualquer valor de 5 em 5 %: os menus de velocidade ganham essa opção se não a tiverem
+  for (const id of ['speed', 'bmSpeed']) {
+    const sel = select(id);
+    if (sel.querySelector('option[value="' + v + '"]')) continue;
+    const o = document.createElement('option'); o.value = String(v); o.textContent = v + '%';
+    const after = [...sel.options].find(x => +x.value > v);
+    sel.insertBefore(o, after ?? null);
+  }
   select('speed').value = String(v);
   select('speed').dispatchEvent(new Event('change'));
 }
@@ -2020,6 +2057,148 @@ function placeVeil() {
   veil.replaceChildren(...out);
 }
 select('trackQuick').addEventListener('change', () => setTrack(+select('trackQuick').value));
+
+// ---------- Painel de prática e "dashboard" (separadores das secções, estrutura, progresso, dados da pista) ----------
+const SPEED_PRESETS = [50, 65, 75, 85, 100];
+$('spdPresets').append(...SPEED_PRESETS.map(v => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'preset'; b.dataset.speed = String(v); b.dataset.gate = 'tools';
+  b.textContent = v + '%'; b.addEventListener('click', () => setSpeed(v)); return b;
+}));
+input('spdRange').addEventListener('input', () => setSpeed(+input('spdRange').value));
+/** Velocidade no painel: número grande, bpm de agora e original, régua e pré-definições. */
+function renderSpeed() {
+  const v = +select('speed').value, bpm = st.score ? Math.round(score().tempo) : 0;
+  $('spdBig').textContent = String(v); $('spdEcho').textContent = v + '%';
+  $('spdBpm').textContent = String(Math.round(bpm * v / 100)); $('spdOrig').textContent = String(bpm);
+  input('spdRange').value = String(v); input('spdRange').disabled = select('speed').disabled;
+  input('spdRange').style.setProperty('--p', ((v - 25) / 100) * 100 + '%');
+  $('spdPresets').querySelectorAll<HTMLElement>('[data-speed]').forEach(b => b.classList.toggle('active', +b.dataset.speed! === v));
+}
+select('speed').addEventListener('change', renderSpeed);
+// Interruptores do painel: atalhos para os botões do leitor (barra de baixo), sempre no mesmo estado
+document.querySelectorAll<HTMLButtonElement>('.practice [data-for]').forEach(b => {
+  const orig = $<HTMLButtonElement>(b.dataset.for!);
+  const sync = () => { b.setAttribute('aria-checked', orig.getAttribute('aria-pressed') || 'false'); b.disabled = orig.disabled; };
+  new MutationObserver(sync).observe(orig, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
+  sync();
+  b.addEventListener('click', () => orig.click());
+});
+// Loop de uma secção: o interruptor e a secção escolhida no menu (no Learning mode, a do passo)
+function syncPracticeLoop() {
+  const on = $('loopBtn').getAttribute('aria-pressed') === 'true';
+  $('pLoop').setAttribute('aria-checked', String(on));
+  $<HTMLButtonElement>('pLoop').disabled = $<HTMLButtonElement>('loopBtn').disabled;
+  if (st.loopSection >= 0) select('pLoopSec').value = String(st.loopSection);
+}
+new MutationObserver(syncPracticeLoop).observe($('loopBtn'), { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
+$('pLoop').addEventListener('click', () => {
+  if (!st.ready) { toast('The sounds are still loading.'); return; }
+  if ($('loopBtn').getAttribute('aria-pressed') === 'true') { $('loopBtn').click(); return; }
+  const k = +select('pLoopSec').value || 0;
+  if (lm.on) lmGo(k, false); else loopSectionAt(k, false);
+});
+select('pLoopSec').addEventListener('change', () => {
+  const k = +select('pLoopSec').value;
+  if (lm.on) lmGo(k, false);
+  else if (st.loopSection >= 0 && st.ready) loopSectionAt(k, false);
+});
+const barRange = (k: number) => { const a = st.sections[k].start + 1, b = secEnd(k); return a === b ? String(a) : a + '–' + b; };
+/** Tudo o que depende das secções e do progresso: separadores, estrutura, menu do loop, progresso da música. */
+function renderDash() {
+  if (!st.score) return;
+  const cur = st.playingBar >= 0 ? secOf(st.playingBar) : 0;
+  // Separadores das secções, por cima da tab
+  $('secTabs').replaceChildren(...st.sections.map((sec, k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sec-tab'; b.setAttribute('role', 'tab');
+    b.dataset.sec = String(k); b.setAttribute('aria-selected', String(k === cur));
+    const n = document.createElement('span'); n.textContent = sec.name;
+    const r = document.createElement('small'); r.textContent = barRange(k);
+    b.append(n, ' ', r);
+    b.addEventListener('click', () => { if (st.ready) goBar(sec.start); else toast('The sounds are still loading.'); });
+    return b;
+  }));
+  // Menu do loop
+  const sel = select('pLoopSec'), keep = sel.value;
+  sel.replaceChildren(...st.sections.map((sec, k) => { const o = document.createElement('option'); o.value = String(k); o.textContent = sec.name + ' · ' + barRange(k); return o; }));
+  sel.value = st.loopSection >= 0 ? String(st.loopSection) : keep && +keep < st.sections.length ? keep : String(cur);
+  syncPracticeLoop();
+  // Estrutura: secção, compassos e quanto está dominada
+  const total = score().masterBars.length;
+  let masteredBars = 0, mastered = 0;
+  $('structList').replaceChildren(...st.sections.map((sec, k) => {
+    const pct = masteryPct(practice.progress[sec.start]), bars = secEnd(k) - sec.start;
+    masteredBars += bars * pct / 100; if (pct >= 100) mastered++;
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'struct-item' + (k === cur ? ' active' : ''); b.dataset.sec = String(k);
+    b.innerHTML = '<span class="si-name"></span><span class="si-bars"></span><span class="si-pct"></span><span class="si-track"><i></i></span>';
+    b.querySelector('.si-name')!.textContent = sec.name;
+    b.querySelector('.si-bars')!.textContent = 'Bars ' + barRange(k);
+    b.querySelector('.si-pct')!.textContent = pct + '%';
+    b.querySelector<HTMLElement>('.si-track i')!.style.width = pct + '%';
+    b.classList.toggle('done', pct >= 100);
+    b.addEventListener('click', () => { if (st.ready) goBar(sec.start); else toast('The sounds are still loading.'); });
+    li.append(b); return li;
+  }));
+  // Progresso da música (no cabeçalho)
+  const songPct = total ? Math.round((masteredBars / total) * 100) : 0;
+  $('resumePct').textContent = songPct + '% mastered';
+  $('resumeFill').style.width = songPct + '%';
+  $('resumeLabel').textContent = mastered ? mastered + ' of ' + st.sections.length + ' section' + (st.sections.length === 1 ? '' : 's') + ' mastered'
+    : songPct ? 'Keep going: 3 loops at 100% master a section' : 'Loop a section at 100% to start';
+  lastMarkedSec = cur;
+}
+/** Marca a secção a tocar nos separadores e na estrutura (só quando muda). */
+function markSection(k: number) {
+  if (k === lastMarkedSec) return;
+  lastMarkedSec = k;
+  $('secTabs').querySelectorAll<HTMLElement>('.sec-tab').forEach(b => {
+    const on = +b.dataset.sec! === k; b.setAttribute('aria-selected', String(on));
+    if (on && b.offsetParent) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  $('structList').querySelectorAll<HTMLElement>('.struct-item').forEach(b => b.classList.toggle('active', +b.dataset.sec! === k));
+}
+/** Dados da pista: intérprete/instrumento, afinação, capotraste e duração. */
+function renderTrackDetails() {
+  if (!st.score) return;
+  const s = score(), t = s.tracks[st.viewTrack], staff = t?.staves[0];
+  const tuning = (staff?.tuning ?? []).slice().reverse().map(n => NOTE_LETTERS[((n % 12) + 12) % 12]);
+  const mb = s.masterBars[0];
+  $('pMetroSub').textContent = 'A click on every beat' + (mb ? ' (' + mb.timeSignatureNumerator + '/' + mb.timeSignatureDenominator + ')' : '');
+  const rows: [string, string | HTMLElement][] = [['Instrument', t ? trackLabel(t, st.viewTrack) : '—']];
+  if (tuning.length) {
+    const notes = document.createElement('span'); notes.className = 'td-notes';
+    notes.append(...tuning.map(n => { const x = document.createElement('b'); x.textContent = n; return x; }));
+    rows.push(['Tuning', notes]);
+  }
+  rows.push(['Capo', staff?.capo ? 'Fret ' + staff.capo : 'None']);
+  const sec = Math.round(songMs / 1000);
+  rows.push(['Length', sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : '—']);
+  $('trackDetails').replaceChildren(...rows.flatMap(([k, v]) => {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.append(v);
+    return [dt, dd];
+  }));
+}
+// Barra lateral: atalhos para o que já existe no topo
+$('navLibrary').addEventListener('click', () => openLibrary(true));
+$('navSettings').addEventListener('click', () => openSettings(true));
+$('navAccount').addEventListener('click', () => $('accountBtn').click());
+$('navLearn').addEventListener('click', () => $('lmToggle').click());
+$('sidePremiumBtn').addEventListener('click', () => $('premiumBtn').click());
+$('navNow').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); });
+new MutationObserver(() => $('navLearn').classList.toggle('on', lm.on)).observe($('lmToggle'), { attributes: true, attributeFilter: ['aria-checked'] });
+// Pesquisa: filtra "My songs"
+$('songSearch').addEventListener('input', () => { libQuery = input('songSearch').value.trim().toLowerCase(); openLibrary(true); input('songSearch').focus(); });
+$('songSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { input('songSearch').value = ''; libQuery = ''; openLibrary(false); } });
+// Modo foco: só a tab (sem barra lateral, cabeçalho nem painel de prática)
+function setFocus(on: boolean) {
+  document.body.classList.toggle('focus', on);
+  $('focusBtn').setAttribute('aria-pressed', String(on));
+  if (st.playingBar >= 0) requestAnimationFrame(() => scrollTabToBar(st.playingBar, false));
+}
+$('focusBtn').addEventListener('click', () => setFocus(!document.body.classList.contains('focus')));
+$('exitFocusBtn').addEventListener('click', () => setFocus(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('focus') && !modal.open) setFocus(false); });
 // Rampa de velocidade (os mesmos valores que o controlo de velocidade do leitor)
 $('lmRamp').append(...SPEED_RAMP.map(v => {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'lm-ramp-btn';

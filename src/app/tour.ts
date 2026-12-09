@@ -23,7 +23,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Your songs are saved',
     text: 'Every song you load is kept in “My songs”, in your account, with your edits: on any device you sign in to, the last one opens straight away.',
-    targets: ['#libraryBtn'],
+    targets: ['#navLibrary', '#libraryBtn'],
   },
   {
     title: 'Pick your instrument',
@@ -48,7 +48,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     title: 'All set!',
     text: 'You can replay this tour or read the full guide in “How it works”: under the “?” at the top, or in Settings on your phone.',
-    targets: ['#helpBtn', '#settingsBtn'],
+    targets: ['#helpBtn', '#navSettings', '#settingsBtn'],
   },
 ];
 

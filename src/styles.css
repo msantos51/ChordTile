@@ -1397,3 +1397,99 @@ body.focus #focusBtn { display: none; }
   .sec-tabs { padding: 2px 12px 10px; }
   .sec-tab { height: 34px; padding: 0 12px; font-size: 13px; }
 }
+
+/* ==========================================================================
+   Três zonas, por ordem de uso: à esquerda só a biblioteca; ao centro a música e a tab (com a estrutura numa lista
+   vertical ao lado); à direita um só painel de Prática. Cada controlo existe num só sítio: a barra do leitor fica só
+   com a reprodução e mostra um ponto por cada opção de prática ligada.
+   ========================================================================== */
+/* Topo: a pesquisa é um ícone que abre o campo */
+.search { flex: 0 1 auto; max-width: none; gap: 0; padding: 0; border-color: transparent; background: transparent; transition: background-color .15s, border-color .15s; }
+.search-toggle { flex: none; width: var(--h-ctl-lg); height: var(--h-ctl-lg); padding: 0; margin: -1px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: var(--r-pill);
+  background: var(--panel); color: var(--ink-soft); cursor: pointer; }
+.search-toggle:hover { color: var(--ink); border-color: var(--hover-line); }
+.search input { width: 0; visibility: hidden; opacity: 0; transition: width .2s var(--ease, ease), opacity .15s; }
+.search.open { padding-right: 14px; border-color: var(--line-2); background: var(--panel); }
+.search.open:focus-within { border-color: var(--hover-line); }
+.search.open .search-toggle { border-color: transparent; background: transparent; }
+.search.open input { width: min(360px, 34vw); visibility: visible; opacity: 1; }
+
+/* Cabeçalho da música: só o título, o artista e os chips (o progresso está no painel de Prática) */
+.dash .song-head { grid-template-columns: minmax(0, 1fr); }
+
+/* A tab com a estrutura da música numa lista vertical fina à esquerda */
+.tab-layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sec-rail { min-width: 0; max-height: var(--tab-max, calc(100dvh - var(--dock-h, 120px) - 150px)); overflow-y: auto; scrollbar-width: thin; padding: 0 12px 8px 0; border-right: 1px solid var(--line); box-sizing: border-box; }
+.rail-title { margin: 2px 4px 8px; font: 500 11px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+.sec-rail .struct { gap: 2px; }
+.sec-rail .struct-item { padding: 8px 10px; }
+.sec-rail .si-name { font-size: 13.5px; }
+#tabScroll { max-height: var(--tab-max, calc(100dvh - var(--dock-h, 120px) - 150px)); }
+.tabwrap { min-width: 0; }
+
+/* Painel de Prática: um só cartão, compacto (cabe inteiro acima da barra do leitor num ecrã de 1440×900) */
+.practice .pp { padding: 14px 16px 10px; }
+.practice .pp h2 { margin-bottom: 8px; }
+.practice .resume { width: auto; margin: 0 0 10px; padding: 0 0 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.practice .r-top { margin-bottom: 7px; }
+.practice .r-label { margin: 5px 0 0; font-size: 12px; line-height: 1.35; font-weight: 400; color: var(--ink-soft); }
+.pp-free[hidden] { display: none; }
+.practice .spd { padding-bottom: 8px; }
+.practice .spd-big { display: flex; align-items: baseline; gap: 2px; font-size: 28px; }
+.practice .spd-big .pp-val { margin-left: auto; font: 500 12.5px var(--f-mono); color: var(--ink-soft); }
+.practice .spd-bpm { margin: 4px 0 8px; font-size: 12.5px; }
+.practice #spdRange { margin: 0 0 8px; }
+.practice .spd-presets .preset { height: 30px; }
+.practice .pp-row { padding: 5px 0; }
+.practice .sw { width: 42px; height: 24px; }
+.practice .sw::after { width: 16px; height: 16px; }
+.practice .sw[aria-checked="true"]::after { left: 21px; }
+.practice .pp-label { font-size: 14px; }
+.practice .pp-label small { font-size: 12px; }
+.practice .pp-select { height: 34px; margin: 0 0 5px; }
+/* No Learning mode, o passo ocupa o lugar dos controlos livres */
+.practice .lm-panel { margin: 0 0 6px; padding: 12px; }
+.practice .lm-name { font-size: 18px; }
+.practice .lm-pct { margin-left: 0; }
+.practice .lm-focus { display: none; }
+.practice .lm-ramp { margin-left: 0; }
+.practice .lm-gap { display: none; }
+.practice .lm-actions .btn { flex: 1 1 calc(50% - 4px); justify-content: center; }
+.practice .lm-actions #lmMaster, .practice .lm-actions #lmExit { flex-basis: 100%; }
+
+/* Barra do leitor: só reprodução (play vermelho) e um ponto por opção de prática ligada */
+.tools[hidden], .more { display: none !important; }
+.dock .play { width: 50px; height: 50px; background: var(--accent); color: var(--accent-ink); }
+.act-dots { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.act-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+.act-dot[hidden] { display: none; }
+
+@media (min-width: 1101px) {
+  /* "Open tab file", tema, músicas, definições e conta estão na barra lateral (ou nas definições): no topo, só pesquisa, ajuda e Premium */
+  .dash .top .load-btn, .dash #themeBtn { display: none; }
+  .practice { max-height: var(--pp-max, calc(100vh - var(--top-h, 64px) - var(--dock-h, 90px) - 32px)); }
+}
+@media (max-width: 1100px) {
+  .practice { grid-template-columns: minmax(0, 1fr); }
+  .sec-rail { max-height: 60vh; }
+}
+@media (max-width: 860px) {
+  /* A lista das secções passa para cima da tab, em duas colunas */
+  .tab-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .sec-rail { max-height: none; overflow: visible; padding: 0; border-right: 0; }
+  .sec-rail .struct { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .sec-rail .struct-item { border-color: var(--line); min-height: 44px; }
+  .sec-rail .rail-title { display: none; }
+}
+/* Telemóvel: o painel de Prática fica por baixo da tab (a barra do leitor já não tem as opções) */
+@media (max-width: 600px) {
+  .practice { display: grid; }
+  .practice .resume { display: block; }
+  .sec-rail { padding: 0 12px; }
+  .dock .play { width: 46px; height: 46px; }
+}
+@media (max-width: 1100px) {
+  /* Sem painel ao lado, a tab volta a crescer com a página */
+  #tabScroll { max-height: none; }
+}
+.practice .lm-actions .btn { font-size: 13px; padding: 0 8px; white-space: nowrap; }

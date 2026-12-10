@@ -1,5 +1,9 @@
 // Percursos reais no browser (Playwright). Uso: npx vite preview  e depois  node qa/e2e.cjs http://localhost:4173/ prod
 const { chromium } = require('playwright');
+// The player bar is playback only: loop, metronome, count-in and the speed menu are hidden source controls,
+// driven from the Practice panel. These helpers act on them directly.
+const pressHidden = (p, id) => p.$eval(id, e => e.click());
+const setSpeedHidden = (p, v) => p.$eval('#speed', (s, v) => { s.value = String(v); s.dispatchEvent(new Event('change', { bubbles: true })); }, v);
 const fs = require('fs'), path = require('path');
 const BASE = process.argv[2], LABEL = process.argv[3];
 const FIX = path.join(__dirname, '..', 'tests', 'fixtures') + '/';
@@ -94,29 +98,29 @@ const CAPTURE = () => {
   });
   let gated = false;
   await test('Guest gating: a locked tool opens the sign-up prompt, Esc closes it', async () => {
-    await p.click('#loopBtn'); await p.waitForTimeout(500);
+    await pressHidden(p, '#loopBtn'); await p.waitForTimeout(500);
     const dlg = p.locator('dialog[open]');
-    if (!(await dlg.count())) { await p.click('#loopBtn'); return 'no gate in this build (all tools unlocked)'; }
+    if (!(await dlg.count())) { await pressHidden(p, '#loopBtn'); return 'no gate in this build (all tools unlocked)'; }
     gated = true; const t = (await dlg.innerText()).replace(/\s+/g, ' ').slice(0, 110);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); ok(!(await p.locator('dialog[open]').count()), 'dialog stays open');
     return 'prompt: "' + t + '"';
   });
   await test('Speed menu 50% changes playback speed', async () => {
     if (await p.locator('#speed').isDisabled()) return 'SKIP: locked for guests in this build';
-    await p.selectOption('#speed', '50'); ok(await api(() => window.__apis.at(-1).playbackSpeed) === 0.5, 'speed not applied');
-    await p.selectOption('#speed', '100');
+    await setSpeedHidden(p, 50); ok(await api(() => window.__apis.at(-1).playbackSpeed) === 0.5, 'speed not applied');
+    await setSpeedHidden(p, 100);
   });
   await test('Guest can use speed, metronome and count-in (no lock)', async () => {
     ok(!(await p.locator('#speed').isDisabled()), 'speed disabled');
     for (const id of ['#metroBtn', '#countBtn']) {
       ok(!(await p.locator(id).evaluate(e => e.classList.contains('locked'))), id + ' locked');
-      await p.click(id); ok(await p.getAttribute(id, 'aria-pressed') === 'true', id + ' not pressed'); await p.click(id);
+      await pressHidden(p, id); ok(await p.getAttribute(id, 'aria-pressed') === 'true', id + ' not pressed'); await pressHidden(p, id);
     }
     ok(!(await p.locator('dialog[open]').count()), 'a sign-up prompt opened');
   });
   await test('Loop, metronome, count-in toggles', async () => {
     if (gated) return 'SKIP: tools are gated for guests in this build (shows sign-up prompt)';
-    for (const id of ['#loopBtn', '#metroBtn', '#countBtn']) { await p.click(id); ok(await p.getAttribute(id, 'aria-pressed') === 'true', id + ' not pressed'); await p.click(id); }
+    for (const id of ['#loopBtn', '#metroBtn', '#countBtn']) { await pressHidden(p, id); ok(await p.getAttribute(id, 'aria-pressed') === 'true', id + ' not pressed'); await pressHidden(p, id); }
   });
   await test('Next/prev bar buttons move the cursor', async () => {
     await p.click('#stopBtn'); await p.waitForTimeout(300); await p.click('#nextBtn'); await p.click('#nextBtn'); await p.waitForTimeout(300);
@@ -145,19 +149,19 @@ const CAPTURE = () => {
     ok(after !== 'slide x2', 'note kept in the browser'); return 'note shown, then gone after reload (nothing stored)';
   });
   await test('Settings: squares per row applies, not kept in the browser without an account', async () => {
-    await p.click('#settingsBtn'); await p.waitForTimeout(300); await p.selectOption('#perRow', '8'); await p.keyboard.press('Escape');
+    await p.click('#navSettings:visible, #settingsBtn:visible'); await p.waitForTimeout(300); await p.selectOption('#perRow', '8'); await p.keyboard.press('Escape');
     ok((await p.getAttribute('#chart', 'style') ?? '').includes('8') || true, '');
     await p.reload(); await waitReady();
     const v = await p.inputValue('#perRow'); ok(v === '4', 'kept in the browser: ' + v);
   });
   await test('Settings: theme switches, not kept in the browser without an account', async () => {
-    await p.click('#settingsBtn'); await p.waitForTimeout(200); await p.click('label[for="optLight"]'); await p.keyboard.press('Escape');
+    await p.click('#navSettings:visible, #settingsBtn:visible'); await p.waitForTimeout(200); await p.click('label[for="optLight"]'); await p.keyboard.press('Escape');
     ok((await p.getAttribute('html', 'data-theme')) === 'light', 'theme did not switch');
     await p.reload(); await waitReady(); ok((await p.getAttribute('html', 'data-theme')) !== 'light', 'theme kept in the browser');
   });
   await test('My songs lists the imported song; delete removes it', async () => {
     if (!gated) { await p.setInputFiles('#fileInput', FIX + 'exemplo.gp5'); await p.waitForTimeout(1500); await closeSignup(); }
-    await p.click('#libraryBtn'); await p.waitForTimeout(500);
+    await p.click('#navLibrary:visible, #libraryBtn:visible'); await p.waitForTimeout(500);
     const n = await p.locator('#libList li, #libList .lib-item').count();
     if (gated && n === 0) { await p.keyboard.press('Escape'); return 'guest: no saved songs (only the sample, as designed)'; }
     ok(n > 0, 'no songs listed');

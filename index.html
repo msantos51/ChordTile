@@ -107,27 +107,18 @@
 <script defer src="./vendor/alphatab/alphaTab.min.js"></script>
 </head>
 <body class="dash">
-<!-- Barra lateral (computador): marca, navegação, Premium e conta. No telemóvel e no tablet fica escondida (o topo tem tudo). -->
+<!-- Barra lateral (computador): só a biblioteca (a tocar agora, as minhas músicas, abrir ficheiro), definições e conta. No telemóvel e no tablet fica escondida (o topo tem tudo). -->
 <aside class="side" id="side" aria-label="Main menu">
   <a class="side-brand" href="/" aria-label="ChordTile home">
     <span class="side-logo"><svg class="logo" viewBox="16 16 224 224" aria-hidden="true"><path fill-rule="evenodd" d="M76 16H180A60 60 0 0 1 240 76V180A60 60 0 0 1 180 240H76A60 60 0 0 1 16 180V76A60 60 0 0 1 76 16ZM199 104A43 43 0 0 0 156 61H108A43 43 0 0 0 65 104V152A43 43 0 0 0 108 195H156A43 43 0 0 0 199 152H169A13 13 0 0 1 156 165H108A13 13 0 0 1 95 152V104A13 13 0 0 1 108 91H156A13 13 0 0 1 169 104Z"/></svg></span>
     <span class="side-name"><strong>ChordTile</strong><small>Guitar &amp; bass tab player</small></span>
   </a>
   <nav class="side-nav" aria-label="Menu">
-    <p class="side-label">Menu</p>
+    <p class="side-label">Library</p>
     <a class="side-item active" href="#top" id="navNow" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Now playing</span><i class="side-dot" aria-hidden="true"></i></a>
     <button class="side-item" type="button" id="navLibrary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg><span>My songs</span><b class="side-count" id="navLibCount"></b></button>
-    <label class="side-item" for="fileInput"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><span>Open tab file</span></label>
-    <p class="side-label">Your practice</p>
-    <button class="side-item" type="button" id="navLearn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg><span>Learning mode</span></button>
-    <a class="side-item" href="#structPanel" id="navStruct"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg><span>Song structure</span></a>
-    <a class="side-item" href="/help"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg><span>How it works</span></a>
+    <label class="side-item" for="fileInput" id="navOpen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg><span>Open tab file</span></label>
   </nav>
-  <div class="side-premium" id="sidePremium">
-    <p class="sp-title"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>ChordTile Premium</p>
-    <p class="sp-text">Loops, learning mode, play along, solo and unlimited songs.</p>
-    <button class="btn sp-btn" type="button" id="sidePremiumBtn">See Premium</button>
-  </div>
   <div class="side-foot">
     <button class="side-item" type="button" id="navSettings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></button>
     <button class="side-item" type="button" id="navAccount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="navAccountText">Sign in</span></button>
@@ -142,11 +133,12 @@
     <span class="tagline">Guitar &amp; bass tab player</span>
   </div>
   <!-- Pesquisa nas músicas da conta ("My songs") -->
-  <label class="search" for="songSearch">
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-    <span class="sr">Search your songs</span>
-    <input type="search" id="songSearch" placeholder="Search your songs, artists…" autocomplete="off">
-  </label>
+  <div class="search" id="searchWrap">
+    <button class="search-toggle" id="searchToggle" type="button" aria-label="Search your songs" aria-expanded="false" aria-controls="songSearch" title="Search">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    </button>
+    <input type="search" id="songSearch" placeholder="Search your songs, artists…" autocomplete="off" aria-label="Search your songs">
+  </div>
   <div class="top-actions">
     <!-- A música: biblioteca, instrumento e carregar -->
     <button class="btn" id="libraryBtn" type="button" aria-expanded="false" aria-controls="library" title="My songs">
@@ -212,12 +204,6 @@
         <p id="songMeta"></p>
         <ul class="chips" id="songChips" aria-label="About this song"></ul>
       </div>
-      <!-- O progresso nesta música: secções dominadas (progresso por secção) -->
-      <div class="resume" id="resume">
-        <div class="r-top"><span>Your progress</span><b id="resumePct">0% mastered</b></div>
-        <p class="r-label" id="resumeLabel">Practise a section on loop to start</p>
-        <div class="r-track" aria-hidden="true"><i id="resumeFill"></i></div>
-      </div>
     </section>
     <div class="cols">
       <section class="tabcol" aria-label="Tab">
@@ -238,8 +224,52 @@
               <button class="btn sm exit-focus" id="exitFocusBtn" type="button">Exit focus</button>
             </div>
           </div>
-          <!-- As secções da música: tocar numa leva para lá (no Learning mode, para esse passo) -->
-          <div class="sec-tabs" id="secTabs" role="tablist" aria-label="Sections of the song"></div>
+          <div class="tab-layout">
+          <!-- A estrutura da música: lista vertical, ao lado da tab (tocar numa secção leva para lá; no Learning mode, para esse passo) -->
+          <nav class="sec-rail" aria-label="Song structure">
+            <p class="rail-title">Structure</p>
+            <ol class="struct" id="structList"></ol>
+          </nav>
+          <div class="tabwrap">
+            <div id="tabScroll" tabindex="0" role="region" aria-label="Tablature">
+              <div id="tab"></div>
+              <div class="lm-veil" id="lmVeil" aria-hidden="true"></div>
+              <div class="tab-sel" id="tabSel" hidden>
+                <div class="tab-sel-bar" id="tabSelBar">
+                  <span id="tsLabel">Bar 1</span>
+                  <button type="button" id="tsExpand" data-gate="expand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Expand</button>
+                  <button type="button" id="tsLoop" data-gate="loop" class="accent" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Loop</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="tab-loading" id="tabLoading">Drawing the tab…</div>
+          </div>
+          </div>
+        </div>
+      </section>
+      <!-- Painel de prática: um só painel, com o progresso, a velocidade e as opções do leitor (no Learning mode, o passo) -->
+      <aside class="practice" id="practice" aria-label="Practice">
+        <div class="pp">
+          <h2>Practice <span class="pp-val" id="ppState">Free mode</span></h2>
+          <div class="resume" id="resume">
+            <div class="r-top"><span>Your progress</span><b id="resumePct">0% mastered</b></div>
+            <div class="r-track" aria-hidden="true"><i id="resumeFill"></i></div>
+            <p class="r-label" id="resumeLabel">Practise a section on loop to start</p>
+          </div>
+          <div class="pp-free" id="ppFree">
+            <div class="spd">
+              <div class="spd-big"><span id="spdBig">100</span><small>%</small> <span class="pp-val" id="spdEcho">100%</span></div>
+              <p class="spd-bpm"><span id="spdBpm">120</span> bpm now · original <span id="spdOrig">120</span> bpm</p>
+              <input type="range" id="spdRange" min="25" max="125" step="5" value="100" aria-label="Speed" data-gate="tools">
+              <div class="spd-presets" id="spdPresets" role="group" aria-label="Speed presets"></div>
+            </div>
+            <div class="pp-row"><span class="pp-label">Loop<small>Repeat a section</small></span><button class="sw" id="pLoop" type="button" role="switch" aria-checked="false" aria-label="Loop a section" data-gate="loop"></button></div>
+            <select class="pp-select" id="pLoopSec" aria-label="Section to loop"></select>
+            <div class="pp-row"><span class="pp-label">Metronome<small id="pMetroSub">A click on every beat</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Metronome" data-for="metroBtn" data-gate="tools"></button></div>
+            <div class="pp-row"><span class="pp-label">Count-in<small>One bar before it starts</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Count-in" data-for="countBtn" data-gate="tools"></button></div>
+            <div class="pp-row"><span class="pp-label">Play along<small>Mutes your instrument</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Play along" data-for="muteBtn" data-gate="playalong"></button></div>
+            <div class="pp-row"><span class="pp-label">Solo<small>Hear only your instrument</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Solo" data-for="soloBtn" data-gate="solo"></button></div>
+          </div>
           <!-- Learning mode: o passo (secção) de agora, a dica, o loop, a velocidade e os botões do percurso -->
           <section class="lm-panel" id="lmPanel" hidden aria-label="Learning mode">
             <div class="lm-top">
@@ -262,47 +292,6 @@
               <button class="btn" id="lmExit" type="button">Exit learning mode</button>
             </div>
           </section>
-          <div class="tabwrap">
-            <div id="tabScroll" tabindex="0" role="region" aria-label="Tablature">
-              <div id="tab"></div>
-              <div class="lm-veil" id="lmVeil" aria-hidden="true"></div>
-              <div class="tab-sel" id="tabSel" hidden>
-                <div class="tab-sel-bar" id="tabSelBar">
-                  <span id="tsLabel">Bar 1</span>
-                  <button type="button" id="tsExpand" data-gate="expand"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Expand</button>
-                  <button type="button" id="tsLoop" data-gate="loop" class="accent" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Loop</span></button>
-                </div>
-              </div>
-            </div>
-            <div class="tab-loading" id="tabLoading">Drawing the tab…</div>
-          </div>
-        </div>
-      </section>
-      <!-- Painel de prática (computador): velocidade, loop e opções do leitor, estrutura e dados da pista -->
-      <aside class="practice" id="practice" aria-label="Practice">
-        <div class="pp">
-          <h2>Speed <span class="pp-val" id="spdEcho">100%</span></h2>
-          <div class="spd-big"><span id="spdBig">100</span><small>%</small></div>
-          <p class="spd-bpm"><span id="spdBpm">120</span> bpm now · original <span id="spdOrig">120</span> bpm</p>
-          <input type="range" id="spdRange" min="25" max="125" step="5" value="100" aria-label="Speed" data-gate="tools">
-          <div class="spd-presets" id="spdPresets" role="group" aria-label="Speed presets"></div>
-        </div>
-        <div class="pp">
-          <h2>Practice</h2>
-          <div class="pp-row"><span class="pp-label">Loop<small>Repeat a section</small></span><button class="sw" id="pLoop" type="button" role="switch" aria-checked="false" aria-label="Loop a section" data-gate="loop"></button></div>
-          <select class="pp-select" id="pLoopSec" aria-label="Section to loop"></select>
-          <div class="pp-row"><span class="pp-label">Metronome<small id="pMetroSub">A click on every beat</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Metronome" data-for="metroBtn" data-gate="tools"></button></div>
-          <div class="pp-row"><span class="pp-label">Count-in<small>One bar before it starts</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Count-in" data-for="countBtn" data-gate="tools"></button></div>
-          <div class="pp-row"><span class="pp-label">Play along<small>Mutes your instrument</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Play along" data-for="muteBtn" data-gate="playalong"></button></div>
-          <div class="pp-row"><span class="pp-label">Solo<small>Hear only your instrument</small></span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Solo" data-for="soloBtn" data-gate="solo"></button></div>
-        </div>
-        <div class="pp" id="structPanel">
-          <h2>Song structure</h2>
-          <ol class="struct" id="structList"></ol>
-        </div>
-        <div class="pp">
-          <h2>Track details</h2>
-          <dl class="td" id="trackDetails"></dl>
         </div>
       </aside>
       <section class="chartcol" aria-label="Chart">
@@ -340,10 +329,16 @@
       <span class="now-title" id="nowTitle">Start</span>
       <span id="status">Loading…</span>
     </div>
-    <button class="ibtn more" id="moreBtn" type="button" aria-expanded="false" aria-controls="dockTools" aria-label="More player options">
-      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
-    </button>
-    <div class="tools" id="dockTools">
+    <!-- Opções de prática ligadas (no painel de prática): só um ponto por cada uma -->
+    <div class="act-dots" id="actDots" aria-label="Practice options on">
+      <span class="act-dot" data-for="loopBtn" title="Loop on" role="img" aria-label="Loop on" hidden></span>
+      <span class="act-dot" data-for="metroBtn" title="Metronome on" role="img" aria-label="Metronome on" hidden></span>
+      <span class="act-dot" data-for="countBtn" title="Count-in on" role="img" aria-label="Count-in on" hidden></span>
+      <span class="act-dot" data-for="muteBtn" title="Play along on" role="img" aria-label="Play along on" hidden></span>
+      <span class="act-dot" data-for="soloBtn" title="Solo on" role="img" aria-label="Solo on" hidden></span>
+    </div>
+    <!-- Os controlos de origem (estado do leitor): escondidos; quem os mostra e usa é o painel de prática -->
+    <div class="tools" id="dockTools" hidden>
       <label class="speed" for="speed" data-gate="tools" title="Speed">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 14l4-5"/></svg>
         <select id="speed" aria-label="Speed"><option value="25">25%</option><option value="50">50%</option><option value="65">65%</option><option value="75">75%</option><option value="85">85%</option><option value="100" selected>100%</option><option value="125">125%</option></select>
@@ -547,7 +542,7 @@
 <div class="tour" id="tour" hidden>
   <div class="tour-spot" id="tourSpot"></div>
   <section class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourText">
-    <div class="tour-step" id="tourStep">1 / 8</div>
+    <div class="tour-step" id="tourStep">1 / 9</div>
     <h2 id="tourTitle"></h2>
     <p id="tourText"></p>
     <div class="tour-dots" id="tourDots" aria-hidden="true"></div>

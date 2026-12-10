@@ -123,7 +123,7 @@ const posts = srv => srv.log.filter(l => l.startsWith('POST /rest/v1/user_data')
   await test('Deleting the open song opens the next one (and does not write its data back)', async () => {
     const { b, p, srv, ready, ID1 } = await world({ second: true });
     await p.goto(BASE + 'player'); await p.waitForFunction(() => document.getElementById('songTitle').textContent === 'Exemplo', null, { timeout: 20000 }); await ready();
-    await p.click('#libraryBtn'); await p.waitForTimeout(600);
+    await p.click('#navLibrary:visible, #libraryBtn:visible'); await p.waitForTimeout(600);
     await p.locator('.lib-item.cur .lib-del').click(); await p.locator('.lib-confirm .danger').click();
     await p.waitForFunction(() => document.getElementById('songTitle').textContent === 'Sample song', null, { timeout: 10000 });
     await p.waitForTimeout(2500);

@@ -3,6 +3,10 @@
 // Uso: npm run dev  e depois  node qa/tab-sync.cjs http://localhost:5173/
 // (sem Supabase configurado, como em `npm run dev`, tudo fica desbloqueado e nada precisa de conta)
 const { chromium } = require('playwright');
+// The player bar is playback only: loop, metronome, count-in and the speed menu are hidden source controls,
+// driven from the Practice panel. These helpers act on them directly.
+const pressHidden = (p, id) => p.$eval(id, e => e.click());
+const setSpeedHidden = (p, v) => p.$eval('#speed', (s, v) => { s.value = String(v); s.dispatchEvent(new Event('change', { bubbles: true })); }, v);
 const fs = require('fs'), os = require('os'), path = require('path');
 const BASE = process.argv[2] || 'http://localhost:5173/';
 const TMP = path.join(os.tmpdir(), 'chordtile-qa'); fs.mkdirSync(TMP, { recursive: true });
@@ -78,7 +82,8 @@ const BAR = 3840;
     const c = await S(); ok(!c.range, 'range left behind: ' + JSON.stringify(c));
   });
   await test('Press on the tab, release outside it: the click still ends (no stuck selection)', async () => {
-    const from = await tabPoint(2, 0.3);
+    // (a bar on the first line of the tab, so that straight above it is still the same bar)
+    const from = await tabPoint(1, 0.3);
     await p.mouse.move(from.x, from.y); await p.mouse.down(); await p.mouse.move(from.x, 20, { steps: 5 }); await p.mouse.up();
     await p.waitForTimeout(300);
     // Passar o rato pela tablatura sem botão: se o clique tivesse ficado preso, isto criava uma seleção
@@ -86,11 +91,11 @@ const BAR = 3840;
     await p.mouse.move(over.x, over.y, { steps: 3 }); await p.mouse.move(over2.x, over2.y, { steps: 6 }); await p.waitForTimeout(200);
     const sel = await p.evaluate(() => [...document.querySelectorAll('#tab .at-selection div')].filter(d => d.offsetWidth > 0).length);
     const c = await S(); ok(!c.range && sel === 0, 'selection: ' + sel + ' ' + JSON.stringify(c));
-    ok(c.bar === '2' && c.tick >= 2 * BAR && c.tick < 3 * BAR, 'not at the pressed bar: ' + JSON.stringify(c));
+    ok(c.bar === '1' && c.tick >= 1 * BAR && c.tick < 2 * BAR, 'not at the pressed bar: ' + JSON.stringify(c));
   });
   await test('Loop button off clears "looping" from the status', async () => {
     await p.locator('.section[data-sec="0"] .sbtn').click(); await p.waitForTimeout(600); await pause();
-    await p.click('#loopBtn'); await p.waitForTimeout(200);
+    await pressHidden(p, '#loopBtn'); await p.waitForTimeout(200);
     const c = await S(); ok(!/looping/.test(c.status) && !c.range && !c.looping, JSON.stringify(c));
   });
   await test('Stop with a section loop on: chart and tab go to the start of the section', async () => {
@@ -98,10 +103,10 @@ const BAR = 3840;
     await p.click('#stopBtn'); await p.waitForTimeout(500);
     const c = await S(); ok(c.state === 0 && c.bar === '20' && /CHORUS · bar 21/.test(c.now), JSON.stringify(c));
     ok(c.range && c.tick >= c.range[0] && c.tick < c.range[0] + 10, 'player not at the section start');
-    await p.click('#loopBtn');
+    await pressHidden(p, '#loopBtn');
   });
   await test('End of the song: player, chart and progress bar all go back to the start', async () => {
-    await p.selectOption('#speed', '125');
+    await setSpeedHidden(p, 125);
     const n = await p.locator('#chart .bar').count();
     await p.locator('#chart .bar').nth(n - 1).click(); await p.waitForTimeout(300);
     await p.click('#playBtn');
@@ -111,7 +116,7 @@ const BAR = 3840;
     const w = await p.evaluate(() => document.getElementById('progressFill').style.width); ok(w === '0%', 'progress ' + w);
     await blur(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
     ok((await S()).bar === '0', 'ArrowRight after the end did not go to bar 1');
-    await p.selectOption('#speed', '100');
+    await setSpeedHidden(p, 100);
   });
   await test('Arrow keys still move by bar after clicking a button with the mouse', async () => {
     await p.click('#playBtn'); await p.waitForTimeout(400); await p.click('#playBtn'); await p.waitForTimeout(300);
@@ -167,7 +172,7 @@ const BAR = 3840;
     ok(await p.locator('#lmVeil i').count() === 0, 'tab still dimmed');
     const c = await S(); ok(!c.range && !c.looping && c.loopBtn === 'false', JSON.stringify(c));
     ok(await p.inputValue('#speed') === '65', 'speed changed');
-    await p.selectOption('#speed', '100');
+    await setSpeedHidden(p, 100);
   });
   await test('Opening another (shorter) song while in learning mode turns it off', async () => {
     await p.click('#lmToggle'); await p.waitForTimeout(300);
@@ -178,7 +183,7 @@ const BAR = 3840;
   });
 
   await test('Repeats: looping the last bar of a repeat loops only that bar', async () => {
-    await p.selectOption('#speed', '100');
+    await setSpeedHidden(p, 100);
     await clickTab(3); await p.click('#tsLoop'); await p.waitForTimeout(500);
     const c = await S(); ok(c.range && c.range[0] === 3 * BAR && c.range[1] === 4 * BAR, 'range ' + JSON.stringify(c.range));
     await p.waitForTimeout(2500); // vários loops (1 compasso = 1 s a 240 bpm)

@@ -4,6 +4,10 @@
 //   ex.: npm run dev  →  node qa/count-in-timing.cjs http://localhost:5173/ 75
 // Pensado para a música de exemplo (100 bpm, 4/4, a primeira nota no tempo 1).
 const { chromium } = require('playwright');
+// The player bar is playback only: loop, metronome, count-in and the speed menu are hidden source controls,
+// driven from the Practice panel. These helpers act on them directly.
+const pressHidden = (p, id) => p.$eval(id, e => e.click());
+const setSpeedHidden = (p, v) => p.$eval('#speed', (s, v) => { s.value = String(v); s.dispatchEvent(new Event('change', { bubbles: true })); }, v);
 const BASE = process.argv[2] || 'http://localhost:5173/';
 const SPEED = Number(process.argv[3] || 100);
 const init = () => {
@@ -28,7 +32,7 @@ const init = () => {
   const p = await b.newPage(); await p.addInitScript(init);
   await p.goto(BASE); await p.waitForTimeout(6000);
   if (SPEED !== 100) await p.evaluate(v => { const s = document.getElementById('speed'); s.value = String(v); s.dispatchEvent(new Event('change', { bubbles: true })); }, SPEED);
-  await p.click('#countBtn'); await p.waitForTimeout(1500); await p.click('#playBtn');
+  await pressHidden(p, '#countBtn'); await p.waitForTimeout(1500); await p.click('#playBtn');
   await p.waitForTimeout(4500 * 100 / SPEED);
   const rec = await p.evaluate(() => window.__rec);
   const ids = [...new Set(rec.win.map(w => w[3]))];

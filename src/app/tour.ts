@@ -18,7 +18,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Load your song',
     text: 'Guitar Pro (.gp3, .gp4, .gp5, .gpx, .gp) and MusicXML files work. You can also drag the file onto the page. The file is opened right here in your browser.',
-    targets: ['label.load-btn[for="fileInput"]'],
+    targets: ['#navOpen', 'label.load-btn[for="fileInput"]'],
   },
   {
     title: 'Your songs are saved',
@@ -32,7 +32,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     title: 'Learning mode',
-    text: 'Turn on Learning mode to learn the song one section at a time: each section becomes a step, on loop and slowed down, with the rest of the tab dimmed. Speed it up step by step until it’s mastered.',
+    text: 'Turn on Learning mode to learn the song one section at a time: the Practice panel shows each section as a step, on loop and slowed down, with the rest of the tab dimmed. Speed it up step by step until it’s mastered.',
     targets: ['#lmToggle'],
   },
   {
@@ -41,8 +41,13 @@ export const TOUR_STEPS: TourStep[] = [
     targets: ['.tabpanel'],
   },
   {
+    title: 'Practice',
+    text: 'Speed, loop a section, metronome, count-in and “play along” (mutes your instrument) or “solo” (you hear only your instrument) all live in the Practice panel, with your progress on the song.',
+    targets: ['#practice'],
+  },
+  {
     title: 'The player',
-    text: 'Play, previous and next bar, speed, loop, metronome, count-in and “play along” (mutes your instrument) or “solo” (you hear only your instrument). On a computer, Space plays and pauses.',
+    text: 'Play, previous and next bar and stop. A red dot shows each practice option that is on. On a computer, Space plays and pauses.',
     targets: ['#dock'],
   },
   {
